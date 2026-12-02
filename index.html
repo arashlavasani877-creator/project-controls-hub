@@ -518,6 +518,14 @@ html[data-theme="dark"] .overdue-meta>b{color:#ff8a9e}
   .pch-bottom-nav.pch-bottom-nav-four{grid-template-columns:repeat(4,minmax(0,1fr));}
   .pch-bottom-nav.pch-bottom-nav-five{grid-template-columns:repeat(5,minmax(0,1fr));}
 }
+
+/* V24 task review presentation: never confuse employee submission with approval */
+.v23-status.review-pending{background:#fff1d2;color:#8f5c0b;border-color:#f1d29a}
+.v23-status.review-returned{background:#ffebed;color:#ac2b41;border-color:#f5bac4}
+.supervisor-review-queue{border-inline-start:3px solid var(--primary)}
+.supervisor-review-queue .v23-cards{margin-top:10px}
+.supervisor-review-queue .v23-task{width:100%}
+@media(max-width:540px){.supervisor-review-queue{padding:11px}.supervisor-review-queue .v23-task{width:100%}}
 </style></head><body><div id="app"><main class="auth-shell pch-boot-center" data-pch-boot-placeholder><section class="auth-card" style="text-align:center" dir="rtl"><h2>Project Controls Hub</h2><p>در حال راه‌اندازی برنامه…</p></section></main></div><div id="modals"></div><div id="toasts" class="toasts" role="status" aria-live="polite"></div><div id="date-popup" class="datecal-popup"></div><script>
 // Minimal recovery UI independent of Firebase imports and app.js parsing.
 setTimeout(function(){
@@ -525,4 +533,4 @@ setTimeout(function(){
   if(!root||!root.querySelector('[data-pch-boot-placeholder]'))return;
   root.innerHTML='<main class="auth-shell pch-boot-center" dir="rtl"><section class="auth-card" style="text-align:center"><h2>برنامه بارگذاری نشد</h2><p>اتصال اینترنت یا دریافت فایل‌های برنامه را بررسی کن. اطلاعات حساب و وظایف پاک نشده‌اند.</p><button class="btn primary" onclick="window.location.reload()">بارگذاری مجدد</button></section></main>';
 },15000);
-</script><script type="module" src="./app.js?v=pch-v23-14-four-even-nav"></script></body></html>
+</script><script type="module" src="./app.js?v=pch-v24-supervisor-activity-review"></script></body></html>
