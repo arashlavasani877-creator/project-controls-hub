@@ -1,0 +1,5 @@
+این فایل‌ها در مخزن اصلی وجود دارند و باید بدون تغییر باقی بمانند:
+pch-logo.png  fbe4c203e3f9cbd137dfb553b72a3fc0b1f3f0d3
+pch-icon-180.png  ca5353774b73c96c14efadda08eb0c091e8ff432
+pch-icon-192.png  d27ff37603630e3226e3bb9b407e6d38d58044b9
+مقادیر بالا Git blob SHA هستند، نه SHA256. این متن را لازم نیست به مخزن آپلود کنید.
