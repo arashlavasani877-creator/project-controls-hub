@@ -683,6 +683,40 @@ html[data-theme="dark"] .pch-premium-kpis .kpi .num::after{content:"";position:a
 @media(max-width:620px){html[data-theme] .pch-premium-kpis .kpi{grid-template-columns:44px minmax(0,1fr) minmax(76px,max-content);min-height:96px;padding:12px 13px;column-gap:11px;row-gap:3px;border-radius:15px}html[data-theme] .pch-premium-kpis .kpi .ki{width:44px;height:44px;border-radius:12px}html[data-theme] .pch-premium-kpis .kpi .num{font-size:36px;padding:6px 9px 10px 0}html[data-theme] .pch-premium-kpis .kpi .kt{font-size:13px}html[data-theme] .pch-premium-kpis .kpi .subnote{font-size:11px}}
 @media(max-width:360px){html[data-theme] .pch-premium-kpis .kpi{grid-template-columns:36px minmax(0,1fr) minmax(66px,max-content);padding:11px 10px;column-gap:8px}html[data-theme] .pch-premium-kpis .kpi .ki{width:36px;height:36px}html[data-theme] .pch-premium-kpis .kpi .ki svg{width:20px;height:20px}html[data-theme] .pch-premium-kpis .kpi .num{font-size:31px}html[data-theme] .pch-premium-kpis .kpi .kt{font-size:12px}}
 @media print{html[data-theme] .pch-premium-kpis .kpi{box-shadow:none;background:#fff;color:#111;break-inside:avoid}html[data-theme] .pch-premium-kpis .kpi :is(.num,.kt,.subnote){color:#111;text-shadow:none}html[data-theme] .pch-premium-kpis .kpi::before,html[data-theme] .pch-premium-kpis .kpi::after,html[data-theme] .pch-premium-kpis .kpi .num::after{display:none}}
+
+/* V25.12 — two-column square-style KPI cards; keep V25.11 palette and depth. */
+html[data-theme] .pch-premium-kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:stretch}
+html[data-theme] .pch-premium-kpis .kpi{grid-template-columns:minmax(0,1fr);grid-template-areas:"icon" "number" "label" "desc";grid-template-rows:auto auto auto auto;justify-items:center;align-content:center;align-items:center;text-align:center;padding:15px 10px;min-height:155px;aspect-ratio:1.13;row-gap:5px;column-gap:0}
+html[data-theme] .pch-premium-kpis .kpi .ki{width:42px;height:42px;border-radius:12px;justify-self:center}
+html[data-theme] .pch-premium-kpis .kpi .ki svg{width:22px;height:22px}
+html[data-theme] .pch-premium-kpis .kpi .num{justify-self:center;align-self:center;max-width:100%;padding:0 6px 6px;border:0;font-size:clamp(29px,3vw,40px);line-height:1.12;min-width:0}
+html[data-theme="dark"] .pch-premium-kpis .kpi .num::after{left:10%;right:10%;bottom:0}
+html[data-theme] .pch-premium-kpis .kpi .kt{grid-area:label;align-self:center;text-align:center;font-size:14px;line-height:1.45;max-width:100%}
+html[data-theme] .pch-premium-kpis .kpi:has(.subnote:empty) .kt{grid-area:label;align-self:center}
+html[data-theme] .pch-premium-kpis .kpi .subnote{grid-area:desc;align-self:center;text-align:center;line-height:1.4;font-size:11px;max-width:100%}
+html[data-theme] .pch-premium-kpis .kpi::before{width:44px;height:32px}
+html[data-theme] .pch-recurring-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(min-width:1000px){html[data-theme] .pch-premium-kpis:not(.pch-recurring-kpis){grid-template-columns:repeat(3,minmax(0,1fr))}html[data-theme] .pch-premium-kpis .kpi{aspect-ratio:auto;min-height:168px}}
+@media(max-width:900px){html[data-theme] .pch-premium-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}
+@media(max-width:620px){html[data-theme] .pch-premium-kpis .kpi{min-height:150px;aspect-ratio:auto;padding:12px 8px;row-gap:5px;border-radius:15px}html[data-theme] .pch-premium-kpis .kpi .ki{width:38px;height:38px}html[data-theme] .pch-premium-kpis .kpi .num{font-size:32px;padding:0 5px 6px}html[data-theme] .pch-premium-kpis .kpi .kt{font-size:12px}html[data-theme] .pch-premium-kpis .kpi .subnote{font-size:10px}}
+@media(max-width:360px){html[data-theme] .pch-premium-kpis .kpi{min-height:144px;padding:10px 6px}html[data-theme] .pch-premium-kpis .kpi .num{font-size:29px}html[data-theme] .pch-premium-kpis .kpi .ki{width:34px;height:34px}}
+/* Same premium accents for detailed recurring cards, preserving room for controls. */
+html[data-theme] .pch-premium-repeat{--kpi-accent:var(--stripe-violet);--kpi-tint:var(--violet-soft);position:relative;isolation:isolate;overflow:hidden;border:1px solid var(--line);border-radius:16px;background:linear-gradient(115deg,var(--paper) 62%,var(--kpi-tint) 155%);box-shadow:0 5px 16px #17263d10;padding:15px;min-width:0}
+html[data-theme] .pch-premium-repeat[data-repeat-state="active"]{--kpi-accent:var(--stripe-green);--kpi-tint:var(--green-light)}
+html[data-theme] .pch-premium-repeat[data-repeat-state="pending"]{--kpi-accent:var(--stripe-amber);--kpi-tint:var(--amber-light)}
+html[data-theme] .pch-premium-repeat:is([data-repeat-state="paused"],[data-repeat-state="stopped"],[data-repeat-state="inactive"],[data-repeat-state="deleting"]){--kpi-accent:var(--stripe-red);--kpi-tint:var(--red-light)}
+html[data-theme] .pch-premium-repeat::before{content:"";position:absolute;inset:0 auto auto 0;width:44px;height:32px;background:linear-gradient(145deg,var(--kpi-accent),transparent 90%);clip-path:polygon(0 0,100% 0,0 100%);opacity:.88;pointer-events:none;z-index:-1}
+html[data-theme] .pch-premium-repeat::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;box-shadow:inset 0 2px 0 var(--kpi-accent);z-index:-1}
+html[data-theme="dark"] .pch-premium-repeat{background:radial-gradient(ellipse at 9% 105%,color-mix(in srgb,var(--kpi-accent) 15%,transparent),transparent 58%),linear-gradient(125deg,#101925,#111923 52%,color-mix(in srgb,var(--kpi-accent) 13%,#121a26));border-color:color-mix(in srgb,var(--kpi-accent) 46%,#243344);box-shadow:0 5px 15px #0005,inset 0 -1px 0 color-mix(in srgb,var(--kpi-accent) 72%,transparent),0 0 10px color-mix(in srgb,var(--kpi-accent) 9%,transparent)}
+html[data-theme="dark"] .pch-premium-repeat::after{box-shadow:inset 0 1px 0 var(--kpi-accent),inset 0 -1px 0 color-mix(in srgb,var(--kpi-accent) 75%,transparent)}
+html[data-theme] .pch-repeat-heading{display:flex;align-items:center;gap:10px;margin:12px 0 8px;min-width:0}
+html[data-theme] .pch-repeat-heading h3{margin:0;overflow-wrap:anywhere;min-width:0;color:var(--ink)}
+html[data-theme] .pch-premium-repeat .repeat-card-icon{width:36px;height:36px;background:var(--kpi-tint);color:var(--kpi-accent);border:1px solid var(--kpi-accent);border-radius:11px}
+html[data-theme="dark"] .pch-premium-repeat .repeat-card-icon{border-color:#b99a50;background:linear-gradient(145deg,var(--kpi-tint),#111924);box-shadow:0 0 10px color-mix(in srgb,var(--kpi-accent) 15%,transparent)}
+html[data-theme] .pch-repeat-tags{flex-wrap:wrap;justify-content:flex-start;gap:5px}
+html[data-theme] .pch-premium-repeat .hint{color:var(--muted);overflow-wrap:anywhere}
+html[data-theme] .pch-premium-repeat .repeat-actions{border-top:1px solid var(--line);padding-top:10px;margin-top:12px}
+@media print{html[data-theme] .pch-premium-repeat{box-shadow:none;background:#fff;color:#111;break-inside:avoid}html[data-theme] .pch-premium-repeat::before,html[data-theme] .pch-premium-repeat::after{display:none}}
 </style></head><body><div id="app"><main class="auth-shell pch-boot-center" data-pch-boot-placeholder><section class="auth-card" style="text-align:center" dir="rtl"><h2>Project Controls Hub</h2><p>در حال راه‌اندازی برنامه…</p></section></main></div><div id="modals"></div><div id="toasts" class="toasts" role="status" aria-live="polite"></div><div id="date-popup" class="datecal-popup"></div><script>
 // Minimal recovery UI independent of Firebase imports and app.js parsing.
 setTimeout(function(){
@@ -690,4 +724,4 @@ setTimeout(function(){
   if(!root||!root.querySelector('[data-pch-boot-placeholder]'))return;
   root.innerHTML='<main class="auth-shell pch-boot-center" dir="rtl"><section class="auth-card" style="text-align:center"><h2>برنامه بارگذاری نشد</h2><p>اتصال اینترنت یا دریافت فایل‌های برنامه را بررسی کن. اطلاعات حساب و وظایف پاک نشده‌اند.</p><button class="btn primary" onclick="window.location.reload()">بارگذاری مجدد</button></section></main>';
 },15000);
-</script><script type="module" src="./app.js?v=pch-v25.11-horizontal-kpi"></script></body></html>
+</script><script type="module" src="./app.js?v=pch-v25.12-square-kpi"></script></body></html>
