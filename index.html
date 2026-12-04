@@ -544,6 +544,122 @@ html[data-theme="dark"] .v25-score{color:#e6bc50}html[data-theme="dark"] .v25-tr
 .v25-person{display:flex;flex-direction:column;align-items:flex-start;gap:3px}.v25-person h2,.v25-person p{margin:0}.v25-person p{line-height:1.75}.v25-score{line-height:1.2;margin:8px 0}.v25-person .btn{white-space:normal}.v25-person .tag{align-self:flex-start}.v25-person p:nth-of-type(3){font-weight:600}.v25-track span{max-width:100%}.v25-axis{display:grid;grid-template-columns:repeat(5,1fr);text-align:center}.v25-axis span:first-child{text-align:left}.v25-axis span:last-child{text-align:right}
 @media(max-width:960px){.sidebar:not(.open){display:none!important}.sidebar.open{display:flex!important}.main-shell{margin-right:0!important}.topbar{width:100%;max-width:100vw}.top-actions{flex-shrink:0}}
 @media(max-width:600px){.topbar{padding:0 10px!important;gap:6px;min-height:60px}.pch-header-brand{min-width:0;gap:5px}.pch-header-brand .header-logo{height:34px;width:34px;flex-shrink:0}.pch-header-copy{min-width:0;overflow:hidden}.pch-header-copy strong{font-size:10px;overflow:hidden;text-overflow:ellipsis;max-width:95px;white-space:nowrap}.pch-header-copy small{display:none}.top-actions{gap:4px}.top-actions .btn,.top-actions .theme-switch{font-size:10px;padding:5px 7px;min-width:0;white-space:nowrap}.top-actions .theme-switch span{display:none}.v25-person{padding:10px;gap:4px}.v25-person h2{font-size:14px}.v25-person .v25-score{font-size:1.8rem}.v25-person .btn{font-size:10px;margin:2px 0}.v25-person p{font-size:11px}.v25-person .tag{font-size:10px}.v25-axis{margin-left:28%;margin-right:43px}}
+</style><style id="pch-v259-design-system">
+/* V25.9: semantic design tokens; theme changes never remove status accents. */
+:root,html[data-theme="light"]{
+ --nav:#14243c;--nav-2:#213b60;--bg:#f4f5f7;--paper:#fff;--panel:#fff;--ink:#17263d;--muted:#58677a;--line:#dfe4eb;--primary:#213b60;--primary-light:#e9eef6;
+ --blue:#285dae;--blue-soft:#e9f0fc;--violet:#7048af;--violet-soft:#f0eafa;--teal:#087c8a;--teal-soft:#e3f3f5;--green:#16774e;--green-light:#e7f5ec;--amber:#9a640b;--amber-light:#fff3dc;--red:#b83d4d;--red-light:#fce9ed;--slate:#52637a;--slate-soft:#edf0f5;--gold:#886518;--gold-soft:#fbf2da;--purple:var(--violet);--hover:#edf1f7;--input:#fff;--primary-ink:#fff;
+ --stripe-blue:#3976d4;--stripe-violet:#9269d2;--stripe-teal:#239fae;--stripe-green:#22996a;--stripe-amber:#d7982b;--stripe-red:#d14f5d;
+}
+html[data-theme="dark"]{
+ --nav:#14181e;--nav-2:#20252c;--bg:#16181c;--paper:#20252c;--panel:#20252c;--ink:#f1f3f5;--muted:#b9c3cf;--line:#3a424e;--primary:#e6bc50;--primary-light:#383020;
+ --blue:#8eb8ff;--blue-soft:#24354e;--violet:#c3a5f4;--violet-soft:#382c4b;--teal:#75d2df;--teal-soft:#203c43;--green:#80d8a8;--green-light:#203d31;--amber:#f2c16d;--amber-light:#423520;--red:#ff9da7;--red-light:#482b35;--slate:#c0ccdc;--slate-soft:#303a47;--gold:#e6bc50;--gold-soft:#403620;--purple:var(--violet);--hover:#303844;--input:#191e25;--primary-ink:#1a2028;
+ --stripe-blue:#6194eb;--stripe-violet:#a987e8;--stripe-teal:#49b6c4;--stripe-green:#55c796;--stripe-amber:#efb24b;--stripe-red:#ee7482;
+}
+/* Generic surfaces and controls */
+html[data-theme] .topbar,html[data-theme] .pch-bottom-nav{background:var(--paper);border-color:var(--line)}
+html[data-theme="dark"] .topbar{border-bottom-color:var(--gold)}
+html[data-theme] .sidebar{background:var(--nav)}
+html[data-theme] .nav-item:hover{background:#ffffff12;color:#fff}
+html[data-theme="light"] .nav-item.active{background:#304968;color:#fff}
+html[data-theme="light"] .nav-item.active:before{background:#e6bc50}
+html[data-theme] .pch-bottom-item{color:var(--muted)}
+html[data-theme] .pch-bottom-item.active{color:var(--primary);background:var(--primary-light)}
+html[data-theme] .btn{background:var(--paper);border-color:var(--line);color:var(--ink)}
+html[data-theme] .btn:hover{background:var(--hover)}
+html[data-theme] .btn.primary,html[data-theme] .btn.primary:hover{background:var(--primary);border-color:var(--primary);color:var(--primary-ink);box-shadow:0 3px 9px #0f172a15}
+html[data-theme] .btn.danger{background:var(--red-light);color:var(--red);border-color:var(--red-light)}
+html[data-theme] .field,html[data-theme] input:not([type=checkbox]):not([type=radio]),html[data-theme] textarea,html[data-theme] select{background:var(--input);color:var(--ink);border-color:var(--line)}
+html[data-theme] :is(.field,input,textarea,select):focus{border-color:var(--blue);box-shadow:0 0 0 3px var(--blue-soft)}
+html[data-theme] input[type=checkbox],html[data-theme] input[type=radio]{accent-color:var(--primary)}
+html[data-theme] .auth-card{background:var(--paper);border-top:4px solid var(--gold)}
+html[data-theme] .auth-brand b{color:var(--ink)}
+html[data-theme] .notice,html[data-theme] .role-banner,html[data-theme] .welcome{background:var(--blue-soft);color:var(--blue);border-color:var(--line)}
+html[data-theme] .role-banner b,html[data-theme] .role-banner p,html[data-theme] .welcome p{color:var(--ink)}
+html[data-theme] .notice.warm,html[data-theme] .warning-box{background:var(--amber-light);color:var(--amber)}
+html[data-theme] .notice.green{background:var(--green-light);color:var(--green)}
+html[data-theme] .toast{background:#213b60;color:#fff}
+html[data-theme] .toast.error{background:var(--red-light);color:var(--red);border-inline-start-color:var(--stripe-red)}
+/* Button roles, independent of theme. Solid backgrounds selected for legible white text. */
+html[data-theme] .btn:is([data-action="new-recurring"],[data-action="new-own-recurring"]){background:#7048a5;border-color:#7048a5;color:#fff}
+html[data-theme] .btn:is([data-action="grade-task"],[data-action="monthly-behavior"],[data-action="month-lock"],[data-action="go-reviews"]){background:var(--gold-soft);border-color:var(--gold);color:var(--gold)}
+html[data-theme] .btn:is([data-action="approve-recurring"],[data-action="approve-user"],[data-action="restore-user"],[data-action="restore-trash-task"]){background:#16774e;border-color:#16774e;color:#fff}
+html[data-theme] .btn:is([data-action="return-task"],[data-action="month-reopen"]){background:var(--amber-light);border-color:var(--amber);color:var(--amber)}
+html[data-theme] .btn:is([data-action^="csv-"],[data-action^="export-"],[data-action="backup-sync-recovery"]){background:var(--teal-soft);border-color:var(--teal);color:var(--teal)}
+html[data-theme] .btn[data-visual-action="assign"]{background:#315fa7;border-color:#315fa7;color:#fff}
+html[data-theme] .btn:is([data-action="new-task"],[data-action="new-own-task"],[data-action="new-project"]):not([data-visual-action="assign"]){background:#213b60;border-color:#42618a;color:#fff}
+html[data-theme] .btn:is([data-action="delete-task"],[data-action="delete-project"],[data-action="delete-recurring"],[data-action="empty-trash"],[data-action="purge-trash-task"],[data-action="purge-removed-user"],[data-action="remove-user"],[data-action="revoke-user"]){background:var(--red-light);border-color:var(--red-light);color:var(--red)}
+/* KPI stripes and icons: override previous generic dark border-color rule. */
+html[data-theme] .kpi.blue{--accent:var(--stripe-blue);--accent-ink:var(--blue);--accent-soft:var(--blue-soft)}
+html[data-theme] .kpi.purple{--accent:var(--stripe-violet);--accent-ink:var(--violet);--accent-soft:var(--violet-soft)}
+html[data-theme] .kpi.teal{--accent:var(--stripe-teal);--accent-ink:var(--teal);--accent-soft:var(--teal-soft)}
+html[data-theme] .kpi.green{--accent:var(--stripe-green);--accent-ink:var(--green);--accent-soft:var(--green-light)}
+html[data-theme] .kpi.amber{--accent:var(--stripe-amber);--accent-ink:var(--amber);--accent-soft:var(--amber-light)}
+html[data-theme] .kpi.red{--accent:var(--stripe-red);--accent-ink:var(--red);--accent-soft:var(--red-light)}
+html[data-theme] .kpi{border-top-color:var(--accent,var(--stripe-blue))}
+html[data-theme] .kpi .ki{background:var(--accent-soft,var(--blue-soft));color:var(--accent-ink,var(--blue))}
+/* More menu: each action has its own meaningful icon tint. */
+html[data-theme] .more-menu-row{--menu-color:var(--blue);--menu-soft:var(--blue-soft)}
+html[data-theme] .more-menu-row[data-nav="projects"]{--menu-color:var(--blue);--menu-soft:var(--blue-soft)}
+html[data-theme] .more-menu-row:is([data-nav="users"],[data-action="install-app"]){--menu-color:var(--violet);--menu-soft:var(--violet-soft)}
+html[data-theme] .more-menu-row:is([data-nav="panels"],[data-action="owner-scope"]){--menu-color:var(--teal);--menu-soft:var(--teal-soft)}
+html[data-theme] .more-menu-row[data-nav="trash"]{--menu-color:var(--red);--menu-soft:var(--red-light)}
+html[data-theme] .more-menu-row:is([data-nav="reports"],[data-action="backup-sync-recovery"],[data-action="retry-sync"]){--menu-color:var(--amber);--menu-soft:var(--amber-light)}
+html[data-theme] .more-menu-row[data-nav="systemLog"]{--menu-color:var(--slate);--menu-soft:var(--slate-soft)}
+html[data-theme] .more-menu-row[data-nav="guide"]{--menu-color:var(--gold);--menu-soft:var(--gold-soft)}
+html[data-theme] .more-menu-row[data-action="export-sync-report"]{--menu-color:var(--red);--menu-soft:var(--red-light)}
+html[data-theme] .more-menu-row .more-menu-icon{background:var(--menu-soft);color:var(--menu-color)}
+html[data-theme] .more-menu-row:hover{background:var(--hover)}
+/* Shared tags and task states */
+html[data-theme] :is(.tag,.pill).blue,html[data-theme] .v23-status.doing{background:var(--blue-soft);color:var(--blue)}
+html[data-theme] :is(.tag,.pill).green,html[data-theme] .v23-status.done{background:var(--green-light);color:var(--green)}
+html[data-theme] :is(.tag,.pill).amber,html[data-theme] .v23-status.review{background:var(--amber-light);color:var(--amber)}
+html[data-theme] :is(.tag,.pill).purple,html[data-theme] .v23-status.review-pending{background:var(--violet-soft);color:var(--violet);border-color:var(--violet-soft)}
+html[data-theme] :is(.tag,.pill).red,html[data-theme] .v23-status.blocked{background:var(--red-light);color:var(--red)}
+html[data-theme] :is(.tag,.pill).gray,html[data-theme] .v23-status.todo{background:var(--slate-soft);color:var(--slate)}
+html[data-theme] .v23-status.review-returned{background:var(--amber-light);color:var(--amber);border-color:var(--amber-light)}
+html[data-theme] .v23-task.v23-late{border-inline-start:4px solid var(--stripe-red)}
+html[data-theme] .v23-task.v23-soon{border-inline-start:4px solid var(--stripe-amber)}
+html[data-theme] .supervisor-review-queue{border-inline-start:4px solid var(--stripe-violet)}
+html[data-theme] .checklist-panel{border-inline-start:3px solid var(--stripe-teal)}
+html[data-theme] .project-mini-icon{background:var(--blue-soft);color:var(--blue)}
+html[data-theme] .repeat-card-icon{background:var(--violet-soft);color:var(--violet)}
+html[data-theme] .team-member-card{--role-color:var(--slate);--role-soft:var(--slate-soft)}
+html[data-theme] .team-member-card[data-role="supervisor"]{--role-color:var(--blue);--role-soft:var(--blue-soft)}
+html[data-theme] .team-member-card[data-role="senior"]{--role-color:var(--violet);--role-soft:var(--violet-soft)}
+html[data-theme] .team-member-card[data-role="expert"]{--role-color:var(--teal);--role-soft:var(--teal-soft)}
+html[data-theme] .team-member-card[data-role="intern"]{--role-color:var(--amber);--role-soft:var(--amber-light)}
+html[data-theme] .team-member-card[data-role="projectControlsManager"],html[data-theme] .team-member-card[data-role="systemOwner"]{--role-color:var(--gold);--role-soft:var(--gold-soft)}
+html[data-theme] .team-member-avatar{background:var(--role-soft);color:var(--role-color)}
+html[data-theme] .v25-score{color:var(--slate)}
+html[data-theme] .v25-person[data-score-band="high"] .v25-score{color:var(--green)}
+html[data-theme] .v25-person[data-score-band="mid"] .v25-score{color:var(--gold)}
+html[data-theme] .v25-person[data-score-band="low"] .v25-score{color:var(--red)}
+html[data-theme] .progress{background:var(--line)}
+html[data-theme] .v25-track{background:var(--line)}
+html[data-theme] .history-row{border-inline-start:2px solid var(--stripe-blue)}
+html[data-theme] .system-log-row[data-event="delete"] .system-log-icon{color:var(--red);background:var(--red-light)}
+html[data-theme] .system-log-row[data-event="new"] .system-log-icon{color:var(--blue);background:var(--blue-soft)}
+html[data-theme] .system-log-row[data-event="grade"] .system-log-icon{color:var(--gold);background:var(--gold-soft)}
+html[data-theme] .system-log-icon{color:var(--slate);background:var(--slate-soft)}
+html[data-theme] .report-card,html[data-theme] .role-card,html[data-theme] .perf-filterbar,html[data-theme] .member{background:var(--paper);border-color:var(--line);color:var(--ink)}
+html[data-theme] .report-card .ri{background:var(--teal-soft);color:var(--teal)}
+html[data-theme] .role-icon{background:var(--violet-soft);color:var(--violet)}
+html[data-theme] .month-cell,html[data-theme] .datecal-grid button,html[data-theme] .day-agenda{background:var(--paper);color:var(--ink);border-color:var(--line)}
+html[data-theme] .month-cell:hover,html[data-theme] .datecal-grid button:hover{background:var(--hover)}
+html[data-theme] .month-cell.calendar-holiday b,html[data-theme] .datecal-grid button.calendar-holiday,html[data-theme] .month-weekdays span:last-child,html[data-theme] .datecal-week span:last-child{color:var(--red)}
+html[data-theme] .month-cell.now,html[data-theme] .datecal-grid button.calendar-now{outline:2px solid var(--gold);outline-offset:-2px}
+html[data-theme] .month-cell.chosen,html[data-theme] .datecal-grid button.calendar-selected{background:var(--blue-soft);border-color:var(--blue);color:var(--blue)}
+html[data-theme] .month-cell.chosen.calendar-holiday b,html[data-theme] .datecal-grid button.calendar-selected.calendar-holiday{color:var(--red)}
+html[data-theme] .datecal-head button,html[data-theme] .datecal-today{background:var(--gold-soft);color:var(--gold)}
+html[data-theme] .month-dot-row i{background:var(--stripe-violet)}
+
+
+html[data-theme] .btn[data-visual-action="approve"]{background:#16774e;border-color:#16774e;color:#fff}
+html[data-theme] .btn[data-visual-action="evaluate"]{background:var(--gold-soft);border-color:var(--gold);color:var(--gold)}
+html[data-theme] .btn[form="form-return-task"]{background:var(--amber-light);border-color:var(--amber);color:var(--amber)}
+html[data-theme] .team-member-card[data-role="expert"] .team-member-status :is(.tag,.pill){background:var(--teal-soft);color:var(--teal)}
+html[data-theme] .team-member-card[data-role="systemOwner"] .team-member-status :is(.tag,.pill),html[data-theme] .team-member-card[data-role="projectControlsManager"] .team-member-status :is(.tag,.pill){background:var(--gold-soft);color:var(--gold)}
 </style></head><body><div id="app"><main class="auth-shell pch-boot-center" data-pch-boot-placeholder><section class="auth-card" style="text-align:center" dir="rtl"><h2>Project Controls Hub</h2><p>در حال راه‌اندازی برنامه…</p></section></main></div><div id="modals"></div><div id="toasts" class="toasts" role="status" aria-live="polite"></div><div id="date-popup" class="datecal-popup"></div><script>
 // Minimal recovery UI independent of Firebase imports and app.js parsing.
 setTimeout(function(){
@@ -551,4 +667,4 @@ setTimeout(function(){
   if(!root||!root.querySelector('[data-pch-boot-placeholder]'))return;
   root.innerHTML='<main class="auth-shell pch-boot-center" dir="rtl"><section class="auth-card" style="text-align:center"><h2>برنامه بارگذاری نشد</h2><p>اتصال اینترنت یا دریافت فایل‌های برنامه را بررسی کن. اطلاعات حساب و وظایف پاک نشده‌اند.</p><button class="btn primary" onclick="window.location.reload()">بارگذاری مجدد</button></section></main>';
 },15000);
-</script><script type="module" src="./app.js?v=pch-v25.8-removed-directory"></script></body></html>
+</script><script type="module" src="./app.js?v=pch-v25.9-navy-gold"></script></body></html>
