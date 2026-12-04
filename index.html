@@ -717,6 +717,26 @@ html[data-theme] .pch-repeat-tags{flex-wrap:wrap;justify-content:flex-start;gap:
 html[data-theme] .pch-premium-repeat .hint{color:var(--muted);overflow-wrap:anywhere}
 html[data-theme] .pch-premium-repeat .repeat-actions{border-top:1px solid var(--line);padding-top:10px;margin-top:12px}
 @media print{html[data-theme] .pch-premium-repeat{box-shadow:none;background:#fff;color:#111;break-inside:avoid}html[data-theme] .pch-premium-repeat::before,html[data-theme] .pch-premium-repeat::after{display:none}}
+
+/* V25.13 — original compact geometry, premium colors retained. */
+html[data-theme] .pch-premium-kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:18px}
+html[data-theme] .pch-premium-kpis .kpi{min-height:0;aspect-ratio:auto;padding:7px 10px;row-gap:3px;border-radius:15px;grid-template-rows:auto auto auto auto}
+html[data-theme] .pch-premium-kpis .kpi .ki{width:27px;height:27px;border-radius:9px;margin:0 auto 2px}
+html[data-theme] .pch-premium-kpis .kpi .ki svg{width:17px;height:17px}
+html[data-theme] .pch-premium-kpis .kpi .num{font-size:22px;line-height:1.12;padding:0 3px 3px;margin:0;white-space:normal}
+html[data-theme] .pch-premium-kpis .kpi .kt{font-size:11px;line-height:1.45;margin:0}
+html[data-theme] .pch-premium-kpis .kpi .subnote{font-size:9px;line-height:1.3;margin:0;font-weight:750}
+html[data-theme] .pch-premium-kpis .kpi:has(.subnote:empty){grid-template-rows:auto auto auto}
+html[data-theme] .pch-premium-kpis .kpi::before{width:34px;height:24px}
+html[data-theme] .pch-recurring-kpis.pch-premium-kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+html[data-theme] .pch-recurring-kpis .kpi{padding:6px;row-gap:2px}
+html[data-theme] .pch-premium-repeat{padding:12px}
+html[data-theme] .pch-repeat-heading{gap:7px;margin:7px 0 4px}
+html[data-theme] .pch-premium-repeat .repeat-card-icon{width:29px;height:29px;border-radius:9px}
+html[data-theme] .pch-premium-repeat .repeat-card-icon svg{width:17px;height:17px}
+html[data-theme] .pch-premium-repeat .repeat-actions{padding-top:7px;margin-top:8px;gap:6px;flex-wrap:wrap}
+@media(max-width:800px){html[data-theme] .pch-premium-kpis:not(.pch-recurring-kpis){grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:540px){html[data-theme] .pch-premium-kpis .kpi{padding:7px 8px;row-gap:2px;border-radius:14px}html[data-theme] .pch-premium-kpis .kpi .num{font-size:20px}html[data-theme] .pch-premium-kpis .kpi .kt{font-size:10px}html[data-theme] .pch-recurring-kpis .kpi{padding:6px 4px}html[data-theme] .pch-recurring-kpis .kpi .num{font-size:20px}html[data-theme] .pch-recurring-kpis .kpi .kt{font-size:9px}}
 </style></head><body><div id="app"><main class="auth-shell pch-boot-center" data-pch-boot-placeholder><section class="auth-card" style="text-align:center" dir="rtl"><h2>Project Controls Hub</h2><p>در حال راه‌اندازی برنامه…</p></section></main></div><div id="modals"></div><div id="toasts" class="toasts" role="status" aria-live="polite"></div><div id="date-popup" class="datecal-popup"></div><script>
 // Minimal recovery UI independent of Firebase imports and app.js parsing.
 setTimeout(function(){
@@ -724,4 +744,4 @@ setTimeout(function(){
   if(!root||!root.querySelector('[data-pch-boot-placeholder]'))return;
   root.innerHTML='<main class="auth-shell pch-boot-center" dir="rtl"><section class="auth-card" style="text-align:center"><h2>برنامه بارگذاری نشد</h2><p>اتصال اینترنت یا دریافت فایل‌های برنامه را بررسی کن. اطلاعات حساب و وظایف پاک نشده‌اند.</p><button class="btn primary" onclick="window.location.reload()">بارگذاری مجدد</button></section></main>';
 },15000);
-</script><script type="module" src="./app.js?v=pch-v25.12-square-kpi"></script></body></html>
+</script><script type="module" src="./app.js?v=pch-v25.13-compact-premium"></script></body></html>

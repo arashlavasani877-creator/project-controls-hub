@@ -7,7 +7,7 @@ const firebaseApp=initializeApp(firebaseConfig),auth=getAuth(firebaseApp),db=get
 const copy=x=>JSON.parse(JSON.stringify(x));
 const APP={user:null,profile:null,adminAccess:null,request:null,role:null,approved:false,loading:true,loadingWorkspace:false,authMode:'login',authError:'',syncError:'',status:'loading',readOnlyPreview:false,subscriptions:[],sources:{},remotePaths:{},expectedReads:0,readyReads:0,readyReadSet:new Set(),sourceServerReady:new Set(),readsReady:false,generationStarted:false,authVersion:0,pendingWrites:0};
 const KEY='pch-vosough-clean-workspace-v4';
-const PCH_RELEASE='v25.12-square-kpi';
+const PCH_RELEASE='v25.13-compact-premium';
 let ownerWorkspace='owner';
 function storedWorkspace(){try{return localStorage.getItem('pch-owner-workspace')==='owner'?'owner':'supervisor'}catch{return 'supervisor'}}
 function ownerOperational(){return APP.role==='systemOwner'&&ownerWorkspace==='supervisor'&&!APP.readOnlyPreview}
