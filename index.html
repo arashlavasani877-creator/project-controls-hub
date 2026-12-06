@@ -756,6 +756,8 @@ html[data-theme="dark"] #admin-stop-reason>label,html[data-theme="dark"] #admin-
 .pch-saved-notes{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink)}
 .pch-saved-note{padding:9px 0;border-bottom:1px solid var(--line)}.pch-saved-note:last-child{border-bottom:0;padding-bottom:0}.pch-saved-note p{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 3px;color:var(--ink)}.pch-saved-note small{color:var(--muted);font-size:11px}
 .v23-description p{white-space:pre-wrap;overflow-wrap:anywhere}
+/* V25.17 note actions */
+.pch-note-actions{display:flex;gap:7px;flex-wrap:wrap;margin:7px 0 3px;justify-content:flex-end}.pch-note-actions .btn{min-height:32px}.pch-saved-note small{display:block}.pch-saved-notes{margin-top:8px}#form-task-text textarea{margin-top:8px;resize:vertical}
 </style></head><body><div id="app"><main class="auth-shell pch-boot-center" data-pch-boot-placeholder><section class="auth-card" style="text-align:center" dir="rtl"><h2>Project Controls Hub</h2><p>در حال راه‌اندازی برنامه…</p></section></main></div><div id="modals"></div><div id="toasts" class="toasts" role="status" aria-live="polite"></div><div id="date-popup" class="datecal-popup"></div><script>
 // Minimal recovery UI independent of Firebase imports and app.js parsing.
 setTimeout(function(){
@@ -763,4 +765,4 @@ setTimeout(function(){
   if(!root||!root.querySelector('[data-pch-boot-placeholder]'))return;
   root.innerHTML='<main class="auth-shell pch-boot-center" dir="rtl"><section class="auth-card" style="text-align:center"><h2>برنامه بارگذاری نشد</h2><p>اتصال اینترنت یا دریافت فایل‌های برنامه را بررسی کن. اطلاعات حساب و وظایف پاک نشده‌اند.</p><button class="btn primary" onclick="window.location.reload()">بارگذاری مجدد</button></section></main>';
 },15000);
-</script><script type="module" src="./app.js?v=pch-v25.16-history-notes"></script></body></html>
+</script><script type="module" src="./app.js?v=pch-v25.17-edit-notes"></script></body></html>
