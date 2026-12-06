@@ -737,6 +737,19 @@ html[data-theme] .pch-premium-repeat .repeat-card-icon svg{width:17px;height:17p
 html[data-theme] .pch-premium-repeat .repeat-actions{padding-top:7px;margin-top:8px;gap:6px;flex-wrap:wrap}
 @media(max-width:800px){html[data-theme] .pch-premium-kpis:not(.pch-recurring-kpis){grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:540px){html[data-theme] .pch-premium-kpis .kpi{padding:7px 8px;row-gap:2px;border-radius:14px}html[data-theme] .pch-premium-kpis .kpi .num{font-size:20px}html[data-theme] .pch-premium-kpis .kpi .kt{font-size:10px}html[data-theme] .pch-recurring-kpis .kpi{padding:6px 4px}html[data-theme] .pch-recurring-kpis .kpi .num{font-size:20px}html[data-theme] .pch-recurring-kpis .kpi .kt{font-size:9px}}
+
+/* V25.14: actionable badges and stable interactive cards */
+.kpi[data-action="home-stat"]{width:100%;text-align:center;color:var(--ink);font:inherit;cursor:pointer;touch-action:manipulation;min-width:0}
+.kpi[data-action="home-stat"]:active{filter:brightness(.96)}
+.pch-bottom-item{position:relative}
+.pch-bottom-item .pch-action-badge{position:absolute;top:2px;inset-inline-start:calc(50% - 25px);background:#c82f44;color:white;min-width:18px;height:18px;padding:0 4px;box-sizing:border-box;border-radius:20px;display:grid;place-items:center;line-height:1;font-size:10px;font-weight:800;z-index:2;box-shadow:0 0 0 2px var(--paper)}
+html[data-theme="dark"] .pch-bottom-item .pch-action-badge{background:#e64e61;color:#fff}
+.pch-task-bottom-toggle{width:100%;background:transparent;border:0;text-align:right;cursor:pointer;border-radius:0 0 14px 14px}
+.pch-scope-notice{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+.pch-danger-reason{color:#ac2638!important;font-weight:600;overflow-wrap:anywhere}
+html[data-theme="dark"] .pch-danger-reason{color:#ff8793!important}
+#admin-stop-reason>label,#admin-review-reason>label{color:#ac2638}
+html[data-theme="dark"] #admin-stop-reason>label,html[data-theme="dark"] #admin-review-reason>label{color:#ff8793}
 </style></head><body><div id="app"><main class="auth-shell pch-boot-center" data-pch-boot-placeholder><section class="auth-card" style="text-align:center" dir="rtl"><h2>Project Controls Hub</h2><p>در حال راه‌اندازی برنامه…</p></section></main></div><div id="modals"></div><div id="toasts" class="toasts" role="status" aria-live="polite"></div><div id="date-popup" class="datecal-popup"></div><script>
 // Minimal recovery UI independent of Firebase imports and app.js parsing.
 setTimeout(function(){
@@ -744,4 +757,4 @@ setTimeout(function(){
   if(!root||!root.querySelector('[data-pch-boot-placeholder]'))return;
   root.innerHTML='<main class="auth-shell pch-boot-center" dir="rtl"><section class="auth-card" style="text-align:center"><h2>برنامه بارگذاری نشد</h2><p>اتصال اینترنت یا دریافت فایل‌های برنامه را بررسی کن. اطلاعات حساب و وظایف پاک نشده‌اند.</p><button class="btn primary" onclick="window.location.reload()">بارگذاری مجدد</button></section></main>';
 },15000);
-</script><script type="module" src="./app.js?v=pch-v25.13-compact-premium"></script></body></html>
+</script><script type="module" src="./app.js?v=pch-v25.14-workflow-fixes"></script></body></html>
