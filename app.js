@@ -7,7 +7,7 @@ const firebaseApp=initializeApp(firebaseConfig),auth=getAuth(firebaseApp),db=get
 const copy=x=>JSON.parse(JSON.stringify(x));
 const APP={user:null,profile:null,adminAccess:null,request:null,role:null,approved:false,loading:true,loadingWorkspace:false,authMode:'login',authError:'',syncError:'',status:'loading',readOnlyPreview:false,subscriptions:[],sources:{},remotePaths:{},expectedReads:0,readyReads:0,readyReadSet:new Set(),sourceServerReady:new Set(),readsReady:false,generationStarted:false,authVersion:0,workspaceVersion:0,pendingWrites:0};
 const KEY='pch-vosough-clean-workspace-v4';
-const PCH_RELEASE='v25.21-review-start-workspace';
+const PCH_RELEASE='v25.22-daily-status-fix';
 // Optional owner-only HTTPS service; keep empty until securely deployed and verified.
 const PCH_BACKUP_ENDPOINT='';
 let ownerWorkspace='owner';
@@ -498,7 +498,7 @@ function refreshFromFirestore(){
  });
 }
 document.addEventListener('focusout',()=>{if(liveViewRefreshPending&&!U.modal){requestAnimationFrame(()=>{if(liveViewRefreshPending&&!U.modal)refreshFromFirestore()})}});
-function clearSubscriptions(){APP.workspaceVersion++;supervisorReviewUnsubs.length=0;reviewerTeamNames.clear();reviewerNamePending.clear();if(presenceTimer){clearInterval(presenceTimer);presenceTimer=null}if(presenceRetryTimer){clearTimeout(presenceRetryTimer);presenceRetryTimer=null}presenceWritePending=false;presenceErrorNotified='';presenceErrorCode='';for(const stop of APP.subscriptions){try{stop()}catch{}}APP.workspaceReadError=false;APP.reviewWarnings=[];APP.historyStates={};APP.subscriptions=[];APP.sources={};APP.remotePaths={};APP.expectedReads=0;APP.readyReads=0;APP.readyReadSet=new Set();APP.sourceServerReady=new Set();APP.readsReady=false;APP.generationStarted=false;D=blank();remoteD=blank()}
+function clearSubscriptions(){APP.workspaceVersion++;lastDailyStatusFailure=null;supervisorReviewUnsubs.length=0;reviewerTeamNames.clear();reviewerNamePending.clear();if(presenceTimer){clearInterval(presenceTimer);presenceTimer=null}if(presenceRetryTimer){clearTimeout(presenceRetryTimer);presenceRetryTimer=null}presenceWritePending=false;presenceErrorNotified='';presenceErrorCode='';for(const stop of APP.subscriptions){try{stop()}catch{}}APP.workspaceReadError=false;APP.reviewWarnings=[];APP.historyStates={};APP.subscriptions=[];APP.sources={};APP.remotePaths={};APP.expectedReads=0;APP.readyReads=0;APP.readyReadSet=new Set();APP.sourceServerReady=new Set();APP.readsReady=false;APP.generationStarted=false;D=blank();remoteD=blank()}
 const supervisorReviewUnsubs=[];
 function setupSupervisorReviewListeners(){
  const uid=APP.user.uid,workspaceVersion=APP.workspaceVersion;
@@ -713,19 +713,20 @@ function themeChooser(){
 function installAppRow(){return pwaInstalled()?'':`<button class="more-menu-row" data-action="install-app"><span class="more-menu-icon">${icon('download',21)}</span><span class="more-menu-copy"><b>نصب اپلیکیشن</b><small>افزودن برنامه به صفحهٔ اصلی گوشی</small></span>${icon('back',18)}</button>`}
 function recoverySyncRow(){
  let conflicts=0;try{conflicts=JSON.parse(localStorage.getItem(conflictStoreKey())||'[]').length}catch{}
- if(!pendingOps.size&&!APP.syncError&&!conflicts&&!outboxReadFailed)return '';
+ if(!pendingOps.size&&!APP.syncError&&!conflicts&&!outboxReadFailed&&!lastDailyStatusFailure)return '';
  const text=pendingOps.size?`${num(pendingOps.size)} تغییر در انتظار ذخیره`:'بررسی اتصال به Firebase';
  return `${outboxReadFailed?'<div class="notice warm">خواندن صف محلی ناموفق بود. داده مرورگر را پاک نکنید.</div>':''}${pendingOps.size||APP.syncError?`<button class="more-menu-row" data-action="retry-sync"><span class="more-menu-icon">${icon('refresh',20)}</span><span class="more-menu-copy"><b>تلاش دوباره برای ذخیره آنلاین</b><small>${text}؛ اطلاعات حذف نشده‌اند</small></span>${icon('back',18)}</button>
  <button class="more-menu-row" data-action="export-sync-report"><span class="more-menu-icon">${icon('file',20)}</span><span class="more-menu-copy"><b>دریافت گزارش خطای ذخیره</b><small>مسیر، نوع عملیات و کد خطا؛ بدون رمز عبور</small></span>${icon('back',18)}</button>`:''}
+ ${lastDailyStatusFailure&&!pendingOps.size&&!APP.syncError?`<button class="more-menu-row" data-action="export-sync-report"><span class="more-menu-icon">${icon('file',20)}</span><span class="more-menu-copy"><b>دریافت گزارش خطای ذخیره</b><small>خطای ثبت وضعیت؛ بدون رمز عبور</small></span>${icon('back',18)}</button>`:''}
  `;
 }
 function exportSyncReport(){
- const report={app:'PCH',clientVersion:'2026-11-24-v22',firebaseProject:firebaseConfig.projectId,
+ const report={app:'PCH',clientVersion:PCH_RELEASE,firebaseProject:firebaseConfig.projectId,
   role:APP.role||'unknown',generatedAt:new Date().toISOString(),online:navigator.onLine,
   pending:[...pendingOps.values()].map(op=>({collection:op.cname,documentId:op.id,kind:op.type,createOnly:!!op.createOnly,seriesId:op.value?.seriesId||null,status:op.value?.status||null,knownCollections:op.key==='tasks'?knownTaskPaths(op.id):[],hasCreatedBy:typeof op.value?.createdBy==='string'||typeof op.value?.createdByUid==='string',hasAssignee:typeof op.value?.assignee==='string'||typeof op.value?.assigneeUid==='string'})),
   archivedConflictCount:(()=>{try{return JSON.parse(localStorage.getItem(conflictStoreKey())||'[]').length}catch{return 0}})(),
-  readError:!!APP.workspaceReadError,failures:lastWriteFailures,syncError:APP.syncError||null};
- download('pch-sync-diagnostics-v22.json',JSON.stringify(report,null,2),'application/json;charset=utf-8');
+  readError:!!APP.workspaceReadError,failures:lastWriteFailures,dailyStatusFailure:lastDailyStatusFailure,syncError:APP.syncError||null};
+ download('pch-sync-diagnostics-'+PCH_RELEASE+'.json',JSON.stringify(report,null,2),'application/json;charset=utf-8');
 }
 function adminMorePage(){const items=[
  ['duties','file','شرح وظایف کنترل پروژه','مشاهده فهرست کامل سرپرست و کارشناس (فقط خواندنی)'],
@@ -1197,7 +1198,7 @@ function roleTaskPage(items){
  const future=filtered.filter(t=>t.due>today);
  const pastDone=filtered.filter(t=>t.due<today&&t.status==='done'&&!actionable(t));
  const done=daily.filter(t=>t.status==='done').length;
- const check=daily.length?`<section class="panel checklist-panel"><div class="panel-title"><h2>چک‌لیست روزانه</h2><small>${num(done)} از ${num(daily.length)} خاتمه‌یافته</small></div><div class="progress" style="margin-bottom:12px"><span style="width:${pct(done,daily.length)}%"></span></div><div class="daily-card-list">${taskCardsMarkup(daily,false,t=>`<div class="daily-card-item"><div class="daily-check-row"><label><input type="checkbox" data-daily-check="${esc(t.id)}" ${t.status==='done'?'checked':''} ${APP.readOnlyPreview||isReviewPending(t)||isReviewApproved(t)?'disabled':''}><span class="daily-check-title">${esc(t.title)}</span></label><span class="daily-state">${pill(reviewStatusLabel(t),isReviewPending(t)?'amber':t.reviewState==='returned'?'red':statusColor[t.status])}</span></div>${taskCommandCard(t)}</div>`)}</div><p class="hint">تیک یعنی خاتمه‌یافته؛ برای در حال انجام، توقف یا انتظار، جزئیات همین نوبت را باز کنید. نوبت هر روز جداگانه ذخیره می‌شود. در روز تعطیل، مهلت نوبت به نخستین روز کاری بعد منتقل می‌شود و تاریخ نوبت تغییر نمی‌کند.</p></section>`:'';
+ const check=daily.length?`<section class="panel checklist-panel"><div class="panel-title"><h2>چک‌لیست روزانه</h2><small>${num(done)} از ${num(daily.length)} خاتمه‌یافته</small></div><div class="progress" style="margin-bottom:12px"><span style="width:${pct(done,daily.length)}%"></span></div><div class="daily-card-list">${taskCardsMarkup(daily,false,t=>`<div class="daily-card-item"><div class="daily-check-row"><label><input type="checkbox" data-daily-check="${esc(t.id)}" ${t.status==='done'?'checked':''} ${APP.readOnlyPreview||!canWriteTaskStatus(t)||inlineTaskWrites.has(t.id)||isReviewPending(t)||isReviewApproved(t)?'disabled':''}><span class="daily-check-title">${esc(t.title)}</span></label><span class="daily-state">${pill(reviewStatusLabel(t),isReviewPending(t)?'amber':t.reviewState==='returned'?'red':statusColor[t.status])}</span></div>${taskCommandCard(t)}</div>`)}</div><p class="hint">تیک یعنی خاتمه‌یافته؛ برای در حال انجام، توقف یا انتظار، جزئیات همین نوبت را باز کنید. نوبت هر روز جداگانه ذخیره می‌شود. در روز تعطیل، مهلت نوبت به نخستین روز کاری بعد منتقل می‌شود و تاریخ نوبت تغییر نمی‌کند.</p></section>`:'';
  const section=(name,arr,tag,open=false)=>arr.length?`<details class="panel task-accordion" data-agenda-key="${esc(agendaKey(name))}" ${agendaIsOpen(name,open)?'open':''}><summary><span>${name}</span><span class="tag ${tag}">${num(arr.length)} مورد</span></summary><div class="accordion-content">${taskCardsMarkup(arr)}</div></details>`:'';
  return `${heading('کارهای من','جستجو و پیگیری وضعیت هر نوبت با کارت‌های یکسان با پنل مدیریت',B(icon('plus',15)+' فعالیت جدید','new-task','primary'))}
  <div class="v23-command" dir="rtl">${taskStatsBar(items)}${taskFilterPanel(items)}<div class="v23-count">${num(filtered.length)} وظیفه نمایش داده می‌شود</div></div>
@@ -1460,29 +1461,53 @@ async function changePrivateTaskStatus(taskId,newStatus){
   toast('وضعیت روی سرور ثبت نشد: '+authMessage(err),true);
  }finally{privateStatusWrites.delete(taskId);render()}
 }
+// Daily checklist: a resolved Firestore transaction is the write acknowledgement.
+// Never require a second network read after a successful commit.
+let lastDailyStatusFailure=null;
+function transientDailyError(e){const code=String(e?.code||'').replace(/^firestore\//,'');return ['unavailable','deadline-exceeded','aborted'].includes(code)||/connection failed|client is offline|network error/i.test(String(e?.message||''))&&(!code||code==='unknown'||code==='internal');}
+function dailyStatusPatchToLocal(id,prev,patch){
+ for(const rows of [D.tasks,remoteD.tasks,...Object.values(APP.sources.tasks||{})]){
+  const row=rows?.find(x=>x.id===id);if(row&&(String(row.updatedAt||'')===String(prev.updatedAt||'')||String(row.updatedAt||'')===String(patch.updatedAt||'')))Object.assign(row,copy(patch));
+ }
+}
 async function changeDailyCheck(id,checked){
  const t=D.tasks.find(x=>x.id===id);
- if(!t||!isDailyOccurrence(t)||t.due!==isoToday()||!canSeeTask(t)||APP.readOnlyPreview)return toast('امکان تغییر این نوبت وجود ندارد.',true);
- const next=checked?'done':'todo';if((isReviewPending(t)||isReviewApproved(t))&&!checked)return toast('برای تغییر فعالیت ارسال‌شده باید بررسی سرپرست انجام شود.',true);
- if(t.status===next)return;
+ if(!t||!isDailyOccurrence(t)||t.due!==isoToday()||!canWriteTaskStatus(t)||APP.readOnlyPreview||!APP.approved||isReviewPending(t)||isReviewApproved(t)){render();return toast('امکان تغییر این نوبت وجود ندارد.',true)}
+ const next=checked?'done':'todo';if(t.status===next)return;
+ if(inlineTaskWrites.has(id))return;
  if(!navigator.onLine){render();return toast('برای ثبت قطعی به اینترنت نیاز است.',true)}
- const ref=doc(db,APP.remotePaths[id]||(t.seriesId?'recurrenceInstances':'tasks'),id),prev=copy(t),event=makeActivityEvent('status',`چک‌لیست روزانه ${taskDueText(t)}: ${statuses[t.status]} ← ${statuses[next]}`,id,t);
+ const uid=APP.user.uid,version=APP.workspaceVersion,cname=APP.remotePaths[id]||(t.seriesId?'recurrenceInstances':'tasks'),ref=doc(db,cname,id),prev=copy(t),event=makeActivityEvent('status',`چک‌لیست روزانه ${taskDueText(t)}: ${statuses[t.status]} ← ${statuses[next]}`,id,t),eventRef=doc(db,'activityHistory',event.id);
+ const valid=()=>APP.user?.uid===uid&&APP.approved&&!APP.readOnlyPreview&&APP.workspaceVersion===version;
+ inlineTaskWrites.add(id);render();
+ let committedPatch=null,attempt=0,committed=false;
  try{
   await writeQueue;
-  if([...pendingOps.values()].some(op=>op.key==='tasks'&&op.id===id))throw new Error('تغییر ذخیره‌نشده قبلی وجود دارد.');
-  await runTransaction(db,async tx=>{
-   const snap=await tx.get(ref);
-   if(!snap.exists())throw new Error('این نوبت در سرور وجود ندارد.');
-   const current=snap.data();
-   if(current.status!==prev.status||String(current.updatedAt||'')!==String(prev.updatedAt||''))throw new Error('وضعیت این نوبت از دستگاه دیگری تغییر کرده است.');
-   tx.update(ref,{status:next,submittedAt:checked?isoToday():null,updatedAt:new Date().toISOString(),...(checked&&!managerTask(t)?{reviewState:'pending',firstSubmittedAt:current.firstSubmittedAt||isoToday(),lastSubmittedAt:isoToday()}:{} )});tx.set(doc(db,'activityHistory',event.id),toFirestore('events',event));
-  });
-  const confirmed=await getDocFromServer(ref);
-  if(!confirmed.exists()||confirmed.data().status!==next)throw new Error('تغییر روی سرور تأیید نشد.');
-  Object.assign(t,{status:next,submittedAt:confirmed.data().submittedAt,reviewState:confirmed.data().reviewState,firstSubmittedAt:confirmed.data().firstSubmittedAt,lastSubmittedAt:confirmed.data().lastSubmittedAt,updatedAt:confirmed.data().updatedAt});
-  rememberCommittedEvent(event);
-  toast('وضعیت همین نوبت روزانه در Firebase ذخیره شد.');render();
- }catch(e){render();toast('ثبت وضعیت انجام نشد: '+String(e?.message||e),true)}
+  if(!valid())throw Error('حساب یا پنل تغییر کرده است.');
+  if([...pendingOps.values()].some(op=>op.key==='tasks'&&op.id===id))throw Error('این نوبت هنوز تغییر ذخیره‌نشده دارد؛ ابتدا آن را همگام کنید.');
+  for(attempt=0;attempt<2;attempt++){
+   try{
+    await runTransaction(db,async tx=>{
+     if(!valid())throw Error('حساب یا پنل تغییر کرده است.');
+     const snap=await tx.get(ref);
+     if(!snap.exists())throw Error('این نوبت در سرور وجود ندارد.');
+     const current=snap.data();
+     // The same audit ID is reused on retry. If the original commit actually
+     // succeeded, do not create another event or overwrite a later edit.
+     if(attempt>0){const priorEvent=await tx.get(eventRef);if(priorEvent.exists()){
+      if(priorEvent.data().actorUid!==uid||priorEvent.data().taskId!==id)throw Error('شناسه ثبت با عملیات فعلی مطابقت ندارد.');
+      committedPatch=Object.fromEntries(['status','submittedAt','reviewState','firstSubmittedAt','lastSubmittedAt','updatedAt'].filter(k=>Object.hasOwn(current,k)).map(k=>[k,current[k]]));return;
+     }}
+     if(current.status!==prev.status||String(current.updatedAt||'')!==String(prev.updatedAt||'')||(current.assigneeUid||current.assignee)!==prev.assignee)throw Error('این نوبت در دستگاه دیگری تغییر کرده است؛ دوباره بررسی کنید.');
+     committedPatch={status:next,submittedAt:checked?isoToday():null,updatedAt:event.at,...(checked&&!managerTask(t)?{reviewState:'pending',firstSubmittedAt:current.firstSubmittedAt||isoToday(),lastSubmittedAt:isoToday()}:{} )};
+     tx.update(ref,committedPatch);tx.set(eventRef,toFirestore('events',event));
+    });
+    committed=true;break;
+   }catch(e){if(attempt!==0||!transientDailyError(e)||!valid()||!navigator.onLine)throw e;await new Promise(resolve=>setTimeout(resolve,350));}
+  }
+  if(!valid())return;
+  if(committed){dailyStatusPatchToLocal(id,prev,committedPatch);rememberCommittedEvent(event);if(lastDailyStatusFailure?.documentId===id)lastDailyStatusFailure=null;toast(committedPatch.status===next?'وضعیت همین نوبت روزانه در Firebase ذخیره شد.':'ثبت قبلی تأیید شد؛ وضعیت جدیدتر سرور حفظ شد.');}
+ }catch(e){if(valid()){lastDailyStatusFailure={collection:cname,documentId:id,kind:'daily-status',status:next,code:e?.code||'unknown',message:String(e?.message||e).slice(0,300),at:new Date().toISOString()};console.warn('PCH daily status failed',lastDailyStatusFailure);toast(transientDailyError(e)?'ارتباط با Firebase قطع شد؛ ثبت قطعی تأیید نشد. پس از اتصال، دوباره وضعیت را بررسی و در صورت نیاز ثبت کنید.':'ثبت وضعیت انجام نشد: '+String(e?.message||e),true);}}
+ finally{inlineTaskWrites.delete(id);if(valid())render();}
 }
 function changeTaskStatus(task,newStatus){
  // Legacy entry point must use the same validated, server-confirmed workflow as the cards.
