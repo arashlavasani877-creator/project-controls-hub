@@ -7,7 +7,7 @@ const firebaseApp=initializeApp(firebaseConfig),auth=getAuth(firebaseApp),db=get
 const copy=x=>JSON.parse(JSON.stringify(x));
 const APP={user:null,profile:null,adminAccess:null,request:null,role:null,approved:false,loading:true,loadingWorkspace:false,authMode:'login',authError:'',syncError:'',status:'loading',readOnlyPreview:false,subscriptions:[],sources:{},remotePaths:{},expectedReads:0,readyReads:0,readyReadSet:new Set(),sourceServerReady:new Set(),readsReady:false,generationStarted:false,authVersion:0,workspaceVersion:0,pendingWrites:0};
 const KEY='pch-vosough-clean-workspace-v4';
-const PCH_RELEASE='v25.28-performance-insights';
+const PCH_RELEASE='v25.29-holiday-checklist-fix';
 // Optional owner-only HTTPS service; keep empty until securely deployed and verified.
 const PCH_BACKUP_ENDPOINT='';
 let ownerWorkspace='owner';
@@ -1293,6 +1293,9 @@ function settingsPage(){return `${heading('تنظیمات دسترسی','قوا�
 function renderRole(){const items=isStaffSupervisor()?ownOperationalTasks():actorTasks();if(U.roleTab==='team'&&isStaffSupervisor())return supervisorTeamPage();if(U.roleTab==='tasks')return roleTaskPage(items);if(U.roleTab==='recurring')return recurringPage();if(U.roleTab==='profile')return roleProfile();if(U.roleTab==='duties')return dutiesPage();if(U.roleTab==='more')return roleMorePage();if(U.roleTab==='guide')return guidePage();const done=items.filter(t=>isReviewApproved(t)).length;return `${heading('سلام، '+actorName(U.actor),'این‌ها فعالیت‌های قابل مشاهده در پنل شما هستند.','')}<div class="kpi-grid pch-premium-kpis">${stat('وظایف من',items.length,'tasks','blue','','all')}${isStaffSupervisor()?stat('ارجاعی به من',items.filter(t=>t.createdBy!==APP.user.uid).length,'briefcase','purple','','assigned')+stat('کارهای ثبت‌شده خودم',items.filter(t=>t.createdBy===APP.user.uid).length,'tasks','teal','','self'):''}${stat('در حال انجام',items.filter(t=>t.status==='doing').length,'clock','amber','','doing')}${stat('در انتظار تایید یا پاسخ دیگران',items.filter(t=>t.status==='review').length,'file','purple','','review')}${stat('متوقف / تأخیردار',items.filter(t=>t.status==='blocked'||dueLate(t)).length,'alert','red','','blockedlate')}${isStaffSupervisor()?stat('فعالیت‌های منتظر بررسی من',reviewQueue().length,'file','purple','','myreview')+stat('تعهدات منتظر تأیید من',recurrenceReviewQueue().length,'calendar','amber','','myrecReview'):''}</div>${isStaffSupervisor()?`<section class="panel pch-supervisor-team-summary"><div class="panel-title"><h2>وظایف نیروهای من</h2>${B('مدیریت نیروها','open-team','sm')}</div><p>${num(subordinateTasks().length)} فعالیت · ${num(reviewQueue().length)} در انتظار بررسی</p></section>`:''}<div class="two-col"><div class="panel"><div class="panel-title"><h2>آخرین فعالیت‌ها</h2><button class="link-button" data-nav="tasks">همه کارها</button></div>${items.length?items.slice().sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)).slice(0,8).map(taskSummary).join(''):empty('هنوز فعالیتی ندارید','برای ثبت به کارهای من مراجعه کنید.')}</div><div class="stack"><div class="panel"><div class="panel-title"><h2>وضعیت کاری من</h2></div>${donut(countStatuses(items),items.length)}</div></div></div>`}
 function roleTaskCard(t,compact=false){return taskCommandCard(t,false)}
 function isDailyOccurrence(t){return !!t.seriesId&&D.recurrences.some(r=>r.id===t.seriesId&&r.frequency==='daily')}
+// A daily occurrence retains its nominal date; the project calendar may extend its checklist window.
+function dailyChecklistWindow(t,today=isoToday()){return !!t?.due&&isDailyOccurrence(t)&&t.due<=today&&(t.due===today||taskDeadline(t)>=today)}
+function canChangeDailyCheck(t){return dailyChecklistWindow(t)&&APP.approved&&!APP.readOnlyPreview&&canWriteTaskStatus(t)&&!isReviewPending(t)&&!isReviewApproved(t)&&!inlineTaskWrites.has(t.id)}
 function supervisorQueueSection(){if(!isStaffSupervisor())return '';
  const rows=reviewQueue().filter(t=>U.reviewProject==='all'||t.projectId===U.reviewProject);
  const projects=supervisorProjects();
@@ -1306,13 +1309,13 @@ function roleTaskPage(items){
  const today=isoToday();
  const filtered=taskFilteredList(items);
  const actionable=t=>t.due&&t.due<=today&&(t.due===today||(t.status!=='done'&&!dueLate(t))||(t.status==='done'&&taskDeadline(t)>=today));
- const daily=filtered.filter(t=>actionable(t)&&isDailyOccurrence(t));
+ const daily=filtered.filter(t=>dailyChecklistWindow(t,today));
  const todayOther=filtered.filter(t=>actionable(t)&&!isDailyOccurrence(t));
  const overdue=filtered.filter(t=>dueLate(t));
  const future=filtered.filter(t=>t.due>today);
- const pastDone=filtered.filter(t=>t.due<today&&t.status==='done'&&!actionable(t));
+ const pastDone=filtered.filter(t=>t.due<today&&t.status==='done'&&!(isDailyOccurrence(t)?dailyChecklistWindow(t,today):actionable(t)));
  const done=daily.filter(t=>t.status==='done').length;
- const check=daily.length?`<section class="panel checklist-panel"><div class="panel-title"><h2>چک‌لیست روزانه</h2><small>${num(done)} از ${num(daily.length)} خاتمه‌یافته</small></div><div class="progress" style="margin-bottom:12px"><span style="width:${pct(done,daily.length)}%"></span></div><div class="daily-card-list">${taskCardsMarkup(daily,false,t=>`<div class="daily-card-item"><div class="daily-check-row"><label><input type="checkbox" data-daily-check="${esc(t.id)}" ${t.status==='done'?'checked':''} ${APP.readOnlyPreview||!canWriteTaskStatus(t)||inlineTaskWrites.has(t.id)||isReviewPending(t)||isReviewApproved(t)?'disabled':''}><span class="daily-check-title">${esc(t.title)}</span></label><span class="daily-state">${pill(reviewStatusLabel(t),isReviewPending(t)?'amber':t.reviewState==='returned'?'red':statusColor[t.status])}</span></div>${taskCommandCard(t)}</div>`)}</div><p class="hint">تیک یعنی خاتمه‌یافته؛ برای در حال انجام، توقف یا انتظار، جزئیات همین نوبت را باز کنید. نوبت هر روز جداگانه ذخیره می‌شود. در روز تعطیل، مهلت نوبت به نخستین روز کاری بعد منتقل می‌شود و تاریخ نوبت تغییر نمی‌کند.</p></section>`:'';
+ const check=daily.length?`<section class="panel checklist-panel"><div class="panel-title"><h2>چک‌لیست روزانه</h2><small>${num(done)} از ${num(daily.length)} خاتمه‌یافته</small></div><div class="progress" style="margin-bottom:12px"><span style="width:${pct(done,daily.length)}%"></span></div><div class="daily-card-list">${taskCardsMarkup(daily,false,t=>`<div class="daily-card-item"><div class="daily-check-row"><label><input type="checkbox" data-daily-check="${esc(t.id)}" ${t.status==='done'?'checked':''} ${!canChangeDailyCheck(t)?'disabled':''}><span class="daily-check-title">${esc(t.title)}</span></label><span class="daily-state">${pill(reviewStatusLabel(t),isReviewPending(t)?'amber':t.reviewState==='returned'?'red':statusColor[t.status])}</span></div>${taskCommandCard(t)}</div>`)}</div><p class="hint">تیک یعنی خاتمه‌یافته؛ برای در حال انجام، توقف یا انتظار، جزئیات همین نوبت را باز کنید. نوبت هر روز جداگانه ذخیره می‌شود. در روز تعطیل، مهلت نوبت به نخستین روز کاری بعد منتقل می‌شود و تاریخ نوبت تغییر نمی‌کند.</p></section>`:'';
  const section=(name,arr,tag,open=false)=>arr.length?`<details class="panel task-accordion" data-agenda-key="${esc(agendaKey(name))}" ${agendaIsOpen(name,open)?'open':''}><summary><span>${name}</span><span class="tag ${tag}">${num(arr.length)} مورد</span></summary><div class="accordion-content">${taskCardsMarkup(arr)}</div></details>`:'';
  return `${heading('کارهای من','جستجو و پیگیری وضعیت هر نوبت با کارت‌های یکسان با پنل مدیریت',B(icon('plus',15)+' فعالیت جدید','new-task','primary'))}
  <div class="v23-command" dir="rtl">${taskStatsBar(items)}${taskFilterPanel(items)}<div class="v23-count">${num(filtered.length)} وظیفه نمایش داده می‌شود</div></div>
@@ -1603,7 +1606,7 @@ async function commitStatusMutation(t,next,{note='',reason='',kind='inline-statu
 }
 async function changeDailyCheck(id,checked){
  const t=D.tasks.find(x=>x.id===id);
- if(!t||!isDailyOccurrence(t)||t.due!==isoToday()||!canWriteTaskStatus(t)||APP.readOnlyPreview||!APP.approved||isReviewPending(t)||isReviewApproved(t)){render();return toast('امکان تغییر این نوبت وجود ندارد.',true)}
+ if(!canChangeDailyCheck(t)){render();return toast('امکان تغییر این نوبت وجود ندارد.',true)}
  return commitStatusMutation(t,checked?'done':'todo',{kind:'daily-status'});
 }
 
