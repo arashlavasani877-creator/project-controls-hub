@@ -16,30 +16,126 @@ service cloud.firestore {
   function activeStaff(){return hasProfile()&&profile().status=='active'&&staff(profile().role);}
   function supervisor(){return activeStaff()&&profile().role=='supervisor';}
   function isReviewerFor(pid){return supervisor()&&pid is string&&pid!=''&&pid in profile().projectIds&&exists(/databases/$(database)/documents/projects/$(pid))&&get(/databases/$(database)/documents/projects/$(pid)).data.get('reviewSupervisorUid','')==request.auth.uid;}
-  function canReview(d){return d.visibility=='team'&&d.projectId is string&&isReviewerFor(d.projectId)&&d.assigneeUid!=request.auth.uid;}
+  function assignSubordinate(uid,pid){return isReviewerFor(pid)&&uid is string&&uid!=request.auth.uid&&exists(/databases/$(database)/documents/users/$(uid))&&get(/databases/$(database)/documents/users/$(uid)).data.status=='active'&&get(/databases/$(database)/documents/users/$(uid)).data.role in ['senior','expert','intern']&&pid in get(/databases/$(database)/documents/users/$(uid)).data.get('projectIds',[]);}
+  function canReview(d){return d.visibility=='team'&&d.projectId is string&&(admin()||isReviewerFor(d.projectId))&&(d.assigneeUid!=request.auth.uid||owner());}
   function reviewTaskTransition(d){return canReview(d)&&d.status=='done'&&d.get('reviewState','pending')!='approved'&&d.get('evalId',null)==null&&request.resource.data.createdByUid==d.createdByUid&&request.resource.data.assigneeUid==d.assigneeUid&&request.resource.data.projectId==d.projectId;
   }
-  function validReviewWeight(w){return w in [1,3,5];}
+  function validReviewWeight(w){return w is int && w>=1 && w<=10;}
+  // Zero remains valid for unweighted/private legacy data. Review always requires 1–10.
+  function validStoredWeight(d){return d.get('weight',0)==0||validReviewWeight(d.get('weight',0));}
+  function validWeightUpdate(d){return request.resource.data.get('weight',0)==d.get('weight',0)||(!validReviewWeight(d.get('weight',0))&&validStoredWeight(request.resource.data));}
+  function gradeLocked(d){return d.get('reviewState','')=='approved'||d.get('evalId',null)!=null;}
+  function activeReviewer(d,uid){let u=/databases/$(database)/documents/users/$(uid);return uid!=d.assigneeUid&&exists(u)&&get(u).data.status=='active'&&get(u).data.get('removed',false)==false&&get(u).data.role=='supervisor'&&d.projectId in get(u).data.get('projectIds',[]);}
+  function validSupervisor(d){let pid=d.get('projectId','');return pid is string&&pid!=''&&projectHasReviewer(d,pid);}
+  function projectHasReviewer(d,pid){let p=/databases/$(database)/documents/projects/$(pid);return exists(p)&&get(p).data.get('reviewSupervisorUid','') is string&&get(p).data.get('reviewSupervisorUid','')!=''&&activeReviewer(d,get(p).data.reviewSupervisorUid);}
+  function gradeOverride(d,e){return !admin()||!validSupervisor(d)||(e.get('overrideReason','') is string&&e.overrideReason.size()>0&&e.overrideReason.size()<=900);}
+  // Dispatch each state-changing transaction once. Keep special fields out of normal edits.
+  function lockedIdentityUnchanged(d,n){
+    return !gradeLocked(d)||(n.assigneeUid==d.assigneeUid&&n.projectId==d.projectId&&
+      n.visibility==d.visibility&&n.status==d.status&&n.get('reviewState','')==d.get('reviewState','')&&
+      n.get('weight',0)==d.get('weight',0));
+  }
+  function ordinaryTaskUpdate(d,n,c){
+    return (!c.hasAny(['reviewState'])||(n.get('reviewState','')=='pending'&&n.status=='done'&&!gradeLocked(d)))&&
+      (statusMutation(d)||(validWeightUpdate(d)&&validStatus(n)&&
+        ((pm()&&(d.visibility=='team'||(d.visibility=='manager_private'&&d.assigneeUid==request.auth.uid)))||
+          (owner()&&d.visibility=='owner_private'&&d.assigneeUid==request.auth.uid)||
+          ownerTaskUpdate()||staffUpdate(d)||pendingNoteCorrection(d))));
+  }
+  function routedTaskUpdate(d,id){
+    let n=request.resource.data;
+    let c=n.diff(d).affectedKeys();
+    return lockedIdentityUnchanged(d,n)&&n.createdByUid==d.createdByUid&&!c.hasAny(['followupOf'])&&
+      (c.hasAny(['weightCorrectionId'])?weightException(d,id,false):
+       c.hasAny(['evalId','reviewedAt','reviewedByUid'])?
+         (validWeightUpdate(d)&&(gradeLocked(d)?reviseTaskGrade(d,id):approveTaskUpdate(d,id))):
+       c.hasAny(['returnReason','returnCount','returnedAt','returnedByUid','returnEventId','reviewWaitingDays'])?
+         returnTaskUpdate(d,id):
+       (validDueEdit(d)&&ordinaryTaskUpdate(d,n,c)));
+  }
+  function nominalDay(s){let v=s.split('-');return int(v[0]+v[1]+v[2]);}
+  function validWeightSchedule(d,n,e){let h=d.get('weightSchedule',[]);let date=e.get('weightEffectiveFrom','');let tehran=request.time+duration.value(210,'m');let today=tehran.year()*10000+tehran.month()*100+tehran.day();return h is list&&h.size()<32&&date is string&&date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')&&nominalDay(date)>today&&(h.size()==0||nominalDay(date)>=nominalDay(h[h.size()-1].from))&&n.get('weightSchedule',[])==h.concat([{'from':date,'before':d.weight,'after':n.weight}]);}
+  function scheduledWeight(d,iso){let h=d.get('weightSchedule',[]);return h.size()==0?d.get('weight',0):weightAtDay(h,nominalDay(iso));}
+  function weightAtDay(h,day){return
+    (h.size()>31&&day>=nominalDay(h[31].from))?h[31].after:
+    (h.size()>30&&day>=nominalDay(h[30].from))?h[30].after:
+    (h.size()>29&&day>=nominalDay(h[29].from))?h[29].after:
+    (h.size()>28&&day>=nominalDay(h[28].from))?h[28].after:
+    (h.size()>27&&day>=nominalDay(h[27].from))?h[27].after:
+    (h.size()>26&&day>=nominalDay(h[26].from))?h[26].after:
+    (h.size()>25&&day>=nominalDay(h[25].from))?h[25].after:
+    (h.size()>24&&day>=nominalDay(h[24].from))?h[24].after:
+    (h.size()>23&&day>=nominalDay(h[23].from))?h[23].after:
+    (h.size()>22&&day>=nominalDay(h[22].from))?h[22].after:
+    (h.size()>21&&day>=nominalDay(h[21].from))?h[21].after:
+    (h.size()>20&&day>=nominalDay(h[20].from))?h[20].after:
+    (h.size()>19&&day>=nominalDay(h[19].from))?h[19].after:
+    (h.size()>18&&day>=nominalDay(h[18].from))?h[18].after:
+    (h.size()>17&&day>=nominalDay(h[17].from))?h[17].after:
+    (h.size()>16&&day>=nominalDay(h[16].from))?h[16].after:
+    (h.size()>15&&day>=nominalDay(h[15].from))?h[15].after:
+    (h.size()>14&&day>=nominalDay(h[14].from))?h[14].after:
+    (h.size()>13&&day>=nominalDay(h[13].from))?h[13].after:
+    (h.size()>12&&day>=nominalDay(h[12].from))?h[12].after:
+    (h.size()>11&&day>=nominalDay(h[11].from))?h[11].after:
+    (h.size()>10&&day>=nominalDay(h[10].from))?h[10].after:
+    (h.size()>9&&day>=nominalDay(h[9].from))?h[9].after:
+    (h.size()>8&&day>=nominalDay(h[8].from))?h[8].after:
+    (h.size()>7&&day>=nominalDay(h[7].from))?h[7].after:
+    (h.size()>6&&day>=nominalDay(h[6].from))?h[6].after:
+    (h.size()>5&&day>=nominalDay(h[5].from))?h[5].after:
+    (h.size()>4&&day>=nominalDay(h[4].from))?h[4].after:
+    (h.size()>3&&day>=nominalDay(h[3].from))?h[3].after:
+    (h.size()>2&&day>=nominalDay(h[2].from))?h[2].after:
+    (h.size()>1&&day>=nominalDay(h[1].from))?h[1].after:
+    (h.size()>0&&day>=nominalDay(h[0].from))?h[0].after:
+    h[0].before;}
+  function weightException(d,id,series){let n=request.resource.data;let eid=n.get('weightCorrectionId','__none__');let e=eventPath(eid);return admin()&&d.visibility=='team'&&validReviewWeight(d.get('weight',0))&&validReviewWeight(n.get('weight',0))&&n.weight!=d.weight&&eid is string&&eid.size()>2&&eid!=d.get('weightCorrectionId','')&&n.diff(d).affectedKeys().hasOnly(series?['weight','weightCorrectionId','weightSchedule','updatedAt']:['weight','weightCorrectionId','updatedAt'])&&(series?d.state in ['active','paused']:!gradeLocked(d)&&d.get('seriesId','') in ['',null]&&d.status!='done')&&!exists(e)&&existsAfter(e)&&getAfter(e).data.kind=='weight_correction'&&getAfter(e).data.actorUid==request.auth.uid&&getAfter(e).data.taskId==id&&getAfter(e).data.assigneeUid==d.assigneeUid&&getAfter(e).data.projectId==d.projectId&&getAfter(e).data.weightBefore==d.weight&&getAfter(e).data.weightAfter==n.weight&&getAfter(e).data.reason is string&&getAfter(e).data.reason.size()>0&&getAfter(e).data.reason.size()<=800&&(!series||validWeightSchedule(d,n,getAfter(e).data));}
+  function validFollowup(d){let fid=d.get('followupOf','__none__');let p=taskPath(fid);let q=instancePath(fid);return !('followupOf' in d)||(admin()&&d.visibility=='team'&&d.status=='todo'&&d.get('evalId',null)==null&&d.get('reviewState','')!='approved'&&((exists(p)&&get(p).data.visibility=='team'&&gradeLocked(get(p).data))||(exists(q)&&get(q).data.visibility=='team'&&gradeLocked(get(q).data))));}
+
+  // V25.25: grade weight is immutable once assigned. For legacy occurrences
+  // without a snapshot, accept only the verified original recurrence weight.
+  function gradeWeightMatches(d,w){
+    let sid=d.get('seriesId','');
+    return validReviewWeight(d.get('weight',0)) ? w==d.weight :
+      (sid==null||sid=='' ? validReviewWeight(w) :
+        (sid is string&&exists(recurrencePath(sid))&&
+          get(recurrencePath(sid)).data.visibility=='team'&&
+          get(recurrencePath(sid)).data.state in ['active','paused']&&!('weightCorrectionId' in get(recurrencePath(sid)).data)&&
+          get(recurrencePath(sid)).data.assigneeUid==d.assigneeUid&&
+          get(recurrencePath(sid)).data.projectId==d.projectId&&
+          validReviewWeight(get(recurrencePath(sid)).data.get('weight',0))&&
+          w==get(recurrencePath(sid)).data.weight));
+  }
+  function evaluationWeightMatches(e){
+    return (exists(taskPath(e.taskId))&&gradeWeightMatches(get(taskPath(e.taskId)).data,e.weight))||
+      (!exists(taskPath(e.taskId))&&exists(instancePath(e.taskId))&&gradeWeightMatches(get(instancePath(e.taskId)).data,e.weight));
+  }
   function approvedAfterForEvaluation(e,id){
     return (existsAfter(/databases/$(database)/documents/tasks/$(e.taskId))
       &&getAfter(/databases/$(database)/documents/tasks/$(e.taskId)).data.evalId==id
       &&getAfter(/databases/$(database)/documents/tasks/$(e.taskId)).data.reviewState=='approved'
       &&getAfter(/databases/$(database)/documents/tasks/$(e.taskId)).data.assigneeUid==e.assigneeUid&&getAfter(/databases/$(database)/documents/tasks/$(e.taskId)).data.projectId==e.projectId
-      &&getAfter(/databases/$(database)/documents/tasks/$(e.taskId)).data.reviewedByUid==request.auth.uid)
+      &&getAfter(/databases/$(database)/documents/tasks/$(e.taskId)).data.reviewedByUid==request.auth.uid&&getAfter(/databases/$(database)/documents/tasks/$(e.taskId)).data.weight==e.weight)
     ||(existsAfter(/databases/$(database)/documents/recurrenceInstances/$(e.taskId))
       &&getAfter(/databases/$(database)/documents/recurrenceInstances/$(e.taskId)).data.evalId==id
       &&getAfter(/databases/$(database)/documents/recurrenceInstances/$(e.taskId)).data.reviewState=='approved'
       &&getAfter(/databases/$(database)/documents/recurrenceInstances/$(e.taskId)).data.assigneeUid==e.assigneeUid&&getAfter(/databases/$(database)/documents/recurrenceInstances/$(e.taskId)).data.projectId==e.projectId
-      &&getAfter(/databases/$(database)/documents/recurrenceInstances/$(e.taskId)).data.reviewedByUid==request.auth.uid);
+      &&getAfter(/databases/$(database)/documents/recurrenceInstances/$(e.taskId)).data.reviewedByUid==request.auth.uid&&getAfter(/databases/$(database)/documents/recurrenceInstances/$(e.taskId)).data.weight==e.weight);
   }
-  function approveTaskUpdate(d,id){return reviewTaskTransition(d)&&request.resource.data.status=='done'&&request.resource.data.reviewState=='approved'&&request.resource.data.reviewedByUid==request.auth.uid&&request.resource.data.reviewedAt is string&&request.resource.data.evalId is string&&request.resource.data.evalId.size()>2&&validReviewWeight(request.resource.data.weight)&&request.resource.data.diff(d).affectedKeys().hasOnly(['reviewState','reviewedAt','reviewedByUid','evalId','weight','updatedAt'])&&existsAfter(/databases/$(database)/documents/evaluations/$(request.resource.data.evalId))&&getAfter(/databases/$(database)/documents/evaluations/$(request.resource.data.evalId)).data.taskId==id&&getAfter(/databases/$(database)/documents/evaluations/$(request.resource.data.evalId)).data.byUid==request.auth.uid;}
-  function returnTaskUpdate(d){return reviewTaskTransition(d)&&request.resource.data.status=='doing'&&request.resource.data.reviewState=='returned'&&request.resource.data.returnReason is string&&request.resource.data.returnReason.size()>0&&request.resource.data.returnReason.size()<=1200&&request.resource.data.returnCount==d.get('returnCount',0)+1&&request.resource.data.returnedByUid==request.auth.uid&&request.resource.data.reviewWaitingDays is number&&request.resource.data.reviewWaitingDays>=d.get('reviewWaitingDays',0)&&request.resource.data.reviewWaitingDays<=d.get('reviewWaitingDays',0)+366&&request.resource.data.notes is list&&request.resource.data.notes.size()==d.get('notes',[]).size()+1&&request.resource.data.diff(d).affectedKeys().hasOnly(['status','reviewState','returnReason','returnCount','returnedAt','returnedByUid','notes','updatedAt','reviewWaitingDays']);}
+  function freshEvaluation(d,id){let eid=request.resource.data.get('evalId','__none__');let p=/databases/$(database)/documents/evaluations/$(eid);return eid is string&&eid.size()>2&&!exists(p)&&existsAfter(p)&&getAfter(p).data.taskId==id&&getAfter(p).data.assigneeUid==d.assigneeUid&&getAfter(p).data.projectId==d.projectId&&getAfter(p).data.weight==request.resource.data.weight;}
+  function approveTaskUpdate(d,id){return reviewTaskTransition(d)&&freshEvaluation(d,id)&&request.resource.data.status=='done'&&request.resource.data.reviewState=='approved'&&request.resource.data.reviewedByUid==request.auth.uid&&request.resource.data.reviewedAt is string&&request.resource.data.evalId is string&&request.resource.data.evalId.size()>2&&validReviewWeight(request.resource.data.weight)&&request.resource.data.diff(d).affectedKeys().hasOnly(['reviewState','reviewedAt','reviewedByUid','evalId','weight','updatedAt'])&&existsAfter(/databases/$(database)/documents/evaluations/$(request.resource.data.evalId))&&getAfter(/databases/$(database)/documents/evaluations/$(request.resource.data.evalId)).data.taskId==id&&getAfter(/databases/$(database)/documents/evaluations/$(request.resource.data.evalId)).data.byUid==request.auth.uid&&gradeOverride(d,getAfter(/databases/$(database)/documents/evaluations/$(request.resource.data.evalId)).data);}
+  // V25.19: a manager revision keeps previous evaluations immutable.
+  function priorGradeMatches(d,id){let eid=d.get('evalId','__none__');let p=/databases/$(database)/documents/evaluations/$(eid);return eid is string&&exists(p)&&get(p).data.taskId==id&&get(p).data.assigneeUid==d.assigneeUid&&get(p).data.projectId==d.projectId;}
+  function reviseTaskGrade(d,id){return priorGradeMatches(d,id)&&admin()&&canReview(d)&&freshEvaluation(d,id)&&d.status=='done'&&d.get('reviewState','')=='approved'&&d.get('evalId',null) is string&&request.resource.data.status=='done'&&request.resource.data.reviewState=='approved'&&request.resource.data.reviewedByUid==request.auth.uid&&request.resource.data.reviewedAt is string&&request.resource.data.evalId is string&&request.resource.data.evalId!=d.evalId&&validReviewWeight(request.resource.data.weight)&&request.resource.data.diff(d).affectedKeys().hasOnly(['reviewState','reviewedAt','reviewedByUid','evalId','weight','updatedAt'])&&existsAfter(/databases/$(database)/documents/evaluations/$(request.resource.data.evalId))&&getAfter(/databases/$(database)/documents/evaluations/$(request.resource.data.evalId)).data.taskId==id&&getAfter(/databases/$(database)/documents/evaluations/$(request.resource.data.evalId)).data.byUid==request.auth.uid&&getAfter(/databases/$(database)/documents/evaluations/$(request.resource.data.evalId)).data.previousId==d.evalId&&getAfter(/databases/$(database)/documents/evaluations/$(request.resource.data.evalId)).data.revisionReason is string&&getAfter(/databases/$(database)/documents/evaluations/$(request.resource.data.evalId)).data.revisionReason.size()>0;}
+  function returnAudit(d,id){let eid=request.resource.data.get('returnEventId','__none__');let e=eventPath(eid);return eid is string&&eid.size()>2&&!exists(e)&&existsAfter(e)&&getAfter(e).data.kind=='review_returned'&&getAfter(e).data.actorUid==request.auth.uid&&getAfter(e).data.taskId==id&&getAfter(e).data.assigneeUid==d.assigneeUid&&getAfter(e).data.projectId==d.projectId&&getAfter(e).data.reason==request.resource.data.returnReason;}
+  function returnTaskUpdate(d,id){return reviewTaskTransition(d)&&returnAudit(d,id)&&request.resource.data.status=='doing'&&request.resource.data.reviewState=='returned'&&request.resource.data.returnReason is string&&request.resource.data.returnReason.size()>0&&request.resource.data.returnReason.size()<=1200&&request.resource.data.returnCount==d.get('returnCount',0)+1&&request.resource.data.returnedByUid==request.auth.uid&&request.resource.data.reviewWaitingDays is number&&request.resource.data.reviewWaitingDays>=d.get('reviewWaitingDays',0)&&request.resource.data.reviewWaitingDays<=d.get('reviewWaitingDays',0)+366&&request.resource.data.notes is list&&request.resource.data.notes.size()==d.get('notes',[]).size()+1&&request.resource.data.diff(d).affectedKeys().hasOnly(['status','reviewState','returnReason','returnCount','returnedAt','returnedByUid','notes','updatedAt','reviewWaitingDays','returnEventId']);}
 
   // Main owner may be listed as an operational supervisor, but another admin
   // must not revoke or overwrite that directory identity.
   function isProtectedOwnerDirectory(uid){return exists(/databases/$(database)/documents/adminAccess/$(uid))&&get(/databases/$(database)/documents/adminAccess/$(uid)).data.role=='systemOwner';}
   function validStatus(d){return d.status in ['todo','doing','blocked','review','done']&&(d.status!='blocked'||(d.blockReason is string&&d.blockReason.size()>0));}
-  function teamRead(d){return admin()||(activeStaff()&&(d.createdByUid==request.auth.uid||d.assigneeUid==request.auth.uid||canReview(d)));}
+  function teamRead(d){return admin()||(activeStaff()&&(d.createdByUid==request.auth.uid||d.assigneeUid==request.auth.uid||isReviewerFor(d.projectId)));}
   function readTask(d){return d.visibility=='manager_private'?(pm()&&d.assigneeUid==request.auth.uid):d.visibility=='owner_private'?(owner()&&d.assigneeUid==request.auth.uid):teamRead(d);}
   function projectOk(p){return p==''||admin()||(activeStaff()&&p in profile().projectIds);}
   function recurrencePath(s){return /databases/$(database)/documents/recurrences/$(s);}
@@ -47,12 +143,12 @@ service cloud.firestore {
   function instancePath(id){return /databases/$(database)/documents/recurrenceInstances/$(id);}
   function eventPath(id){return /databases/$(database)/documents/activityHistory/$(id);}
   // Effective origin is the recurrence author, not the device that created the occurrence.
-  function ownOrigin(d){return activeStaff()&&(d.visibility=='team')&&
+  function ownOrigin(d){return activeStaff()&&(d.visibility=='team')&&(d.assigneeUid==request.auth.uid||assignSubordinate(d.assigneeUid,d.projectId))&&
     (d.get('seriesId','')==''?d.createdByUid==request.auth.uid:
       (exists(recurrencePath(d.seriesId))&&get(recurrencePath(d.seriesId)).data.createdByUid==request.auth.uid));}
   function canStaffDelete(d){return ownOrigin(d)&&d.status!='done';}
   function staffTaskFields(d){return ownOrigin(d)?
-    ['title','projectId','due','priority','description','status','blockReason','notes','submittedAt','updatedAt','reviewState','firstSubmittedAt','lastSubmittedAt']:
+    ['title','projectId','due','originalDue','dueChangeReason','priority','description','status','blockReason','notes','submittedAt','updatedAt','reviewState','firstSubmittedAt','lastSubmittedAt']:
     ['status','blockReason','notes','submittedAt','updatedAt','reviewState','firstSubmittedAt','lastSubmittedAt'];}
   function canCreateDeletionMarker(id){return admin()||(activeStaff()&&
     ((exists(taskPath(id))&&canStaffDelete(get(taskPath(id)).data))||
@@ -62,24 +158,26 @@ service cloud.firestore {
   // Any role may materialize an existing approved occurrence, but cannot invent
   // the assignee, visibility, project, or manager-assigned weight.
   function createOccurrence(d){
-    return (admin()||activeStaff())&&d.seriesId is string&&exists(recurrencePath(d.seriesId))
+    return (!('originalDue' in d)||d.originalDue==d.due)&&(admin()||activeStaff())&&!gradeLocked(d)&&d.seriesId is string&&exists(recurrencePath(d.seriesId))
       &&get(recurrencePath(d.seriesId)).data.state=='active'
       &&d.createdByUid==get(recurrencePath(d.seriesId)).data.createdByUid&&d.get('materializedByUid',request.auth.uid)==request.auth.uid&&validStatus(d)
       &&d.assigneeUid==get(recurrencePath(d.seriesId)).data.assigneeUid
       &&d.visibility==get(recurrencePath(d.seriesId)).data.visibility
       &&d.projectId==get(recurrencePath(d.seriesId)).data.projectId
-      &&d.get('weight',0)==get(recurrencePath(d.seriesId)).data.get('weight',0)
+      &&d.get('weight',0)==scheduledWeight(get(recurrencePath(d.seriesId)).data,d.get('originalDue',d.due))
       // Existing approved series plus exact assignee/project match authorizes this occurrence.
       // Do not reject an assigned recurrence solely because the profile project list is stale.
       &&(d.visibility=='team'?(admin()||d.assigneeUid==request.auth.uid):d.visibility=='manager_private'?(pm()&&d.assigneeUid==request.auth.uid):(owner()&&d.visibility=='owner_private'&&d.assigneeUid==request.auth.uid));
   }
-  function createTask(d){return (admin()||activeStaff())&&d.createdByUid==request.auth.uid&&d.assigneeUid is string&&d.assigneeUid!=''&&d.visibility in ['team','manager_private','owner_private']&&validStatus(d)&&(admin()||!('weight' in request.resource.data)||request.resource.data.weight==0)&&projectOk(d.projectId)&&(d.visibility=='team'?(d.assigneeUid==request.auth.uid||admin()):d.visibility=='manager_private'?(pm()&&d.assigneeUid==request.auth.uid):(owner()&&d.assigneeUid==request.auth.uid));}
-  function createRec(d){return (admin()||activeStaff())&&d.createdByUid==request.auth.uid&&d.assigneeUid is string&&d.visibility in ['team','manager_private','owner_private']&&d.frequency in ['daily','weekly','monthly','interval']&&(admin()||!('weight' in request.resource.data)||request.resource.data.weight==0)&&projectOk(d.projectId)&&(d.visibility=='team'?(d.assigneeUid==request.auth.uid||admin()):d.visibility=='manager_private'?(pm()&&d.assigneeUid==request.auth.uid):(owner()&&d.assigneeUid==request.auth.uid));}
+  function restoredOriginalDue(d){let key=d.get('restoredFromId','');let path=/databases/$(database)/documents/taskTrash/$(key);return admin()&&key is string&&key!=''&&exists(path)&&readTask(get(path).data.task)&&d.due==get(path).data.task.due&&d.originalDue==get(path).data.task.get('originalDue',get(path).data.task.due);}
+  function validNewGrade(d){let rid=d.get('restoredFromId','__none__');let p=/databases/$(database)/documents/taskTrash/$(rid);return !gradeLocked(d)||(admin()&&rid!='__none__'&&exists(p)&&readTask(get(p).data.task)&&get(p).data.task.assigneeUid==d.assigneeUid&&get(p).data.task.projectId==d.projectId&&get(p).data.task.visibility==d.visibility&&get(p).data.task.get('evalId',null)==d.get('evalId',null)&&get(p).data.task.get('reviewState','')==d.get('reviewState','')&&get(p).data.task.get('weight',0)==d.get('weight',0));}
+  function createTask(d){return validNewGrade(d)&& (!('originalDue' in d)||d.originalDue==d.due||restoredOriginalDue(d))&&validStoredWeight(d)&&(admin()||activeStaff())&&(d.assigneeUid!=request.auth.uid||(d.get('evalId',null)==null&&d.get('reviewState','')!='approved'))&&d.createdByUid==request.auth.uid&&d.assigneeUid is string&&d.assigneeUid!=''&&d.visibility in ['team','manager_private','owner_private']&&validStatus(d)&&(admin()||!('weight' in request.resource.data)||request.resource.data.weight==0)&&projectOk(d.projectId)&&(d.visibility=='team'?(d.assigneeUid==request.auth.uid||admin()||assignSubordinate(d.assigneeUid,d.projectId)):d.visibility=='manager_private'?(pm()&&d.assigneeUid==request.auth.uid):(owner()&&d.assigneeUid==request.auth.uid));}
+  function createRec(d){return !d.keys().hasAny(['weightSchedule','weightCorrectionId'])&&validStoredWeight(d)&&(admin()||activeStaff())&&d.createdByUid==request.auth.uid&&d.assigneeUid is string&&d.visibility in ['team','manager_private','owner_private']&&d.frequency in ['daily','weekly','monthly','interval']&&(admin()||!('weight' in request.resource.data)||request.resource.data.weight==0)&&projectOk(d.projectId)&&(d.visibility=='team'?(d.assigneeUid==request.auth.uid||admin()||assignSubordinate(d.assigneeUid,d.projectId)):d.visibility=='manager_private'?(pm()&&d.assigneeUid==request.auth.uid):(owner()&&d.assigneeUid==request.auth.uid));}
   function staffUpdate(d){return activeStaff()&&d.visibility=='team'&&d.get('reviewState','')!='approved'&&!(d.status=='done'&&d.get('reviewState','pending')=='pending')&&
-    (d.createdByUid==request.auth.uid||d.assigneeUid==request.auth.uid)&&
+    (ownOrigin(d)||d.assigneeUid==request.auth.uid)&&
     request.resource.data.diff(resource.data).affectedKeys().hasOnly(staffTaskFields(d))&&
     validStatus(request.resource.data)&&
-    (request.resource.data.projectId==resource.data.projectId||projectOk(request.resource.data.projectId))&&
+    (request.resource.data.projectId==resource.data.projectId||(projectOk(request.resource.data.projectId)&&(d.assigneeUid==request.auth.uid||assignSubordinate(d.assigneeUid,request.resource.data.projectId))))&&
     request.resource.data.createdByUid==resource.data.createdByUid&&
     request.resource.data.assigneeUid==resource.data.assigneeUid&&
     request.resource.data.visibility==resource.data.visibility&&
@@ -90,7 +188,53 @@ service cloud.firestore {
     &&request.resource.data.get('evalId',null)==resource.data.get('evalId',null);}
 
 
-  function ownerTaskUpdate(){return owner()&&resource.data.visibility=='team'&&request.resource.data.visibility=='team'&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','projectId','due','priority','description','status','blockReason','notes','submittedAt','updatedAt','assigneeUid','createdByUid','visibility','weight','evalId','reviewState','firstSubmittedAt','lastSubmittedAt']);}
+  // Correct exactly one ordinary note of the assigned user during review.
+  // Index-based comparison also handles identical legacy notes safely.
+  function ownEditableNote(n){return n is map&&n.get('text','') is string&&n.get('text','').size()>0&&n.get('system',false)==false&&
+    (n.get('byUid','')==request.auth.uid||(!('byUid' in n)&&n.get('by','')==profile().get('name','')&&n.get('by','')!=''))&&
+    !n.text.matches('(?s)^\\s*(دلیل توقف|در انتظار (تأیید|تایید) یا پاسخ|بازگشت برای اصلاح|علت بازگشت|ویرایش فعالیت توسط).*');}
+  function singleNoteCorrection(old,next,i){return ownEditableNote(old[i])&&(
+    (next.size()==old.size()-1&&next==old[0:i].concat(old[i+1:old.size()]))||
+    (next.size()==old.size()&&old[0:i]==next[0:i]&&old[i+1:old.size()]==next[i+1:next.size()]&&
+      next[i] is map&&next[i].diff(old[i]).affectedKeys().hasOnly(['text','editedAt','editedByUid'])&&ownEditableNote(next[i])&&next[i].text.size()<=1200&&next[i].editedByUid==request.auth.uid&&next[i].editedAt is string));}
+  function pendingNoteCorrection(d){let i=request.resource.data.get('noteEditIndex',-1);return activeStaff()&&d.visibility=='team'&&d.assigneeUid==request.auth.uid&&d.status=='done'&&d.get('reviewState','pending')!='approved'&&d.get('evalId',null)==null&&request.resource.data.diff(d).affectedKeys().hasOnly(['notes','updatedAt','noteEditIndex'])&&request.resource.data.notes is list&&d.get('notes',[]) is list&&i is int&&i>=0&&i<d.get('notes',[]).size()&&request.resource.data.updatedAt is string&&singleNoteCorrection(d.notes,request.resource.data.notes,i);}
+
+  // V25.23: status and ordinary notes, with the same rules for tasks and occurrences.
+  // This path never changes assignment, privacy, weight, review decision, or evaluation.
+  function statusActor(d){
+    return d.get('visibility','')=='team'?(admin()||(activeStaff()&&d.get('assigneeUid','')==request.auth.uid)):
+      d.get('visibility','')=='manager_private'?(pm()&&d.get('assigneeUid','')==request.auth.uid):
+      d.get('visibility','')=='owner_private'&&(owner()&&d.get('assigneeUid','')==request.auth.uid);
+  }
+  function statusMutation(d){
+    let n=request.resource.data;
+    let changed=n.diff(d).affectedKeys();
+    let team=d.get('visibility','')=='team';
+    let submit=team&&n.get('status','')=='done'&&d.get('status','')!='done';
+    return changed.hasOnly(['status','submittedAt','updatedAt','reviewState','firstSubmittedAt','lastSubmittedAt','blockReason','notes'])
+      &&n.get('updatedAt',null) is string&&validStatus(n)&&statusActor(d)
+      &&(!team||(d.get('status','')!='done'&&d.get('reviewState','')!='approved'&&d.get('evalId',null)==null))
+      &&(!changed.hasAny(['notes'])||n.get('notes',null) is list)
+      &&(!changed.hasAny(['submittedAt'])||n.get('submittedAt',null)==null||n.get('submittedAt',null) is string)
+      &&(submit?(n.get('reviewState','')=='pending'&&n.get('submittedAt',null) is string&&n.get('lastSubmittedAt',null) is string&&n.get('firstSubmittedAt',null) is string
+        &&(d.get('firstSubmittedAt','')==''||d.get('firstSubmittedAt',null)==null||n.firstSubmittedAt==d.firstSubmittedAt)):
+        !changed.hasAny(['reviewState','firstSubmittedAt','lastSubmittedAt']));
+  }
+  // V26.3: an assigned recipient cannot extend their own deadline, including dual-role owners.
+  function validDueEdit(d){
+    let n=request.resource.data;
+    let changed=n.diff(d).affectedKeys();
+    return !changed.hasAny(['originalDue'])
+      &&(!changed.hasAny(['dueChangeReason'])||changed.hasAny(['due']))
+      &&(!changed.hasAny(['due'])||(
+        !gradeLocked(d)&&
+        !(n.assigneeUid==request.auth.uid&&d.createdByUid!=request.auth.uid)&&
+        !(d.assigneeUid==request.auth.uid&&(d.createdByUid!=request.auth.uid||d.get('seriesId','')!=''))&&
+        (admin()||(d.get('seriesId','')==''&&d.createdByUid==request.auth.uid&&ownOrigin(d)))&&
+        n.due is string&&n.get('dueChangeReason','') is string&&n.dueChangeReason.size()>0&&n.dueChangeReason.size()<=800&&
+        n.get('originalDue','')==d.get('originalDue','')));
+  }
+  function ownerTaskUpdate(){return owner()&&resource.data.visibility=='team'&&request.resource.data.visibility=='team'&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','projectId','due','originalDue','dueChangeReason','priority','description','status','blockReason','notes','submittedAt','updatedAt','assigneeUid','createdByUid','visibility','weight','evalId','reviewState','firstSubmittedAt','lastSubmittedAt']);}
   match /adminAccess/{uid}{allow get:if signed()&&request.auth.uid==uid;allow list:if admin();allow create:if signed()&&request.auth.uid==uid&&request.resource.data.uid==uid&&request.resource.data.email==request.auth.token.email&&request.resource.data.active==true&&request.resource.data.role==(request.auth.token.email=='behrooz73.vosough@gmail.com'?'projectControlsManager':request.auth.token.email=='arashlavasani891@gmail.com'?'systemOwner':'')&&request.resource.data.keys().hasOnly(['uid','email','name','role','active','createdAt']);allow update:if signed()&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','active'])
     &&request.resource.data.uid==resource.data.uid
     &&request.resource.data.email==resource.data.email
@@ -104,7 +248,7 @@ service cloud.firestore {
       ||(owner()&&resource.data.role=='projectControlsManager'&&resource.data.email=='behrooz73.vosough@gmail.com')
       ||(pm()&&uid==request.auth.uid&&resource.data.role=='projectControlsManager'&&request.resource.data.active==resource.data.active)
     );allow delete:if false;}
-  match /membershipRequests/{uid}{allow get:if(signed()&&request.auth.uid==uid)||admin();allow list:if admin();allow create:if signed()&&request.auth.uid==uid&&request.resource.data.uid==uid&&request.resource.data.email==request.auth.token.email&&request.resource.data.status=='pending'&&request.resource.data.keys().hasOnly(['uid','email','name','status','createdAt']);allow update:if admin()&&request.resource.data.uid==uid&&request.resource.data.email==resource.data.email&&request.resource.data.status in ['pending','approved','rejected'];allow delete:if false;}
+  match /membershipRequests/{uid}{allow get:if(signed()&&request.auth.uid==uid)||admin();allow list:if admin();allow create:if signed()&&request.auth.uid==uid&&request.resource.data.uid==uid&&request.resource.data.email==request.auth.token.email&&request.resource.data.status=='pending'&&request.resource.data.keys().hasOnly(['uid','email','name','status','createdAt']);allow update:if (admin()&&request.resource.data.uid==uid&&request.resource.data.email==resource.data.email&&request.resource.data.status in ['pending','approved','rejected'])||(signed()&&request.auth.uid==uid&&hasProfile()&&profile().status=='disabled'&&profile().get('removed',false)==true&&resource.data.uid==uid&&resource.data.email==request.auth.token.email&&resource.data.status=='approved'&&request.resource.data.status=='pending'&&request.resource.data.createdAt==request.time&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','createdAt']));allow delete:if false;}
   // App presence is self-reported at server time. Only managers read team presence.
   // A stale heartbeat (>125 seconds) is displayed offline by the UI.
   match /presence/{uid}{
@@ -117,13 +261,27 @@ service cloud.firestore {
       && request.resource.data.lastSeen == request.time;
     allow delete: if false;
   }
-  match /users/{uid}{allow get:if(signed()&&request.auth.uid==uid)||admin()||(supervisor()&&resource.data.get('projectIds',[]).hasAny(profile().projectIds));allow list:if admin();allow create:if admin()&&request.resource.data.uid==uid&&request.resource.data.email is string&&(request.resource.data.status=='disabled'||staff(request.resource.data.role))&&(owner()||(!isProtectedOwnerDirectory(uid)&&request.resource.data.email!='arashlavasani891@gmail.com'));allow update:if admin()&&request.resource.data.uid==uid&&request.resource.data.email is string&&(request.resource.data.status=='disabled'||staff(request.resource.data.role))&&(owner()||(!isProtectedOwnerDirectory(uid)&&resource.data.email!='arashlavasani891@gmail.com'&&request.resource.data.email!='arashlavasani891@gmail.com'));allow delete:if pm()&&uid!=request.auth.uid&&!isProtectedOwnerDirectory(uid);}
+  match /users/{uid}{allow get:if(signed()&&request.auth.uid==uid)||admin()||(supervisor()&&resource.data.get('projectIds',[]).hasAny(profile().projectIds));allow list:if admin()||(supervisor()&&resource.data.projectIds.hasAny(profile().projectIds));allow create:if admin()&&request.resource.data.uid==uid&&request.resource.data.email is string&&(request.resource.data.status=='disabled'||staff(request.resource.data.role))&&(owner()||(!isProtectedOwnerDirectory(uid)&&request.resource.data.email!='arashlavasani891@gmail.com'));allow update:if admin()&&request.resource.data.uid==uid&&request.resource.data.email is string&&(request.resource.data.status=='disabled'||staff(request.resource.data.role))&&(owner()||(!isProtectedOwnerDirectory(uid)&&resource.data.email!='arashlavasani891@gmail.com'&&request.resource.data.email!='arashlavasani891@gmail.com'));allow delete:if pm()&&uid!=request.auth.uid&&!isProtectedOwnerDirectory(uid);}
   match /projects/{id}{allow get:if admin()||(activeStaff()&&id in profile().projectIds);allow list:if admin();allow create,update,delete:if admin();}
-  match /tasks/{id}{allow get:if ((admin()||activeStaff())&&!exists(taskPath(id)))||readTask(resource.data);allow list:if readTask(resource.data);allow create:if !exists(deletionPath(id))&&createTask(request.resource.data);allow update:if validStatus(request.resource.data)&&request.resource.data.createdByUid==resource.data.createdByUid&&((pm()&&(resource.data.visibility=='team'||(resource.data.visibility=='manager_private'&&resource.data.assigneeUid==request.auth.uid)))||(owner()&&resource.data.visibility=='owner_private'&&resource.data.assigneeUid==request.auth.uid)||ownerTaskUpdate()||staffUpdate(resource.data)||approveTaskUpdate(resource.data,id)||returnTaskUpdate(resource.data));allow delete:if (pm()&&(resource.data.visibility=='team'||(resource.data.visibility=='manager_private'&&resource.data.assigneeUid==request.auth.uid)))||(owner()&&(resource.data.visibility=='team'||(resource.data.visibility=='owner_private'&&resource.data.assigneeUid==request.auth.uid)))||canStaffDelete(resource.data);}
-  match /recurrences/{id}{allow get:if (admin()&&!exists(recurrencePath(id)))||readTask(resource.data);allow list:if readTask(resource.data);allow create:if createRec(request.resource.data)&&request.resource.data.state in ['pending','active'];allow update:if(pm()&&(resource.data.visibility=='team'||(resource.data.visibility=='manager_private'&&resource.data.assigneeUid==request.auth.uid)))||(owner()&&resource.data.visibility=='owner_private'&&resource.data.assigneeUid==request.auth.uid)||(owner()&&resource.data.visibility=='team'&&request.resource.data.visibility=='team'&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','projectId','start','end','frequency','weekday','monthDay','workOnly','intervalDays','intervalBasis','scheduleFrom','scheduleAnchor','description','state','updatedAt','assigneeUid','createdByUid','visibility','weight','excluded'])&&request.resource.data.get('weight',0)==resource.data.get('weight',0))||(activeStaff()&&resource.data.visibility=='team'&&resource.data.createdByUid==request.auth.uid&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['excluded']));allow delete:if(pm()&&(resource.data.visibility=='team'||(resource.data.visibility=='manager_private'&&resource.data.assigneeUid==request.auth.uid)))||(owner()&&(resource.data.visibility=='team'||(resource.data.visibility=='owner_private'&&resource.data.assigneeUid==request.auth.uid)))||(activeStaff()&&resource.data.visibility=='team'&&resource.data.createdByUid==request.auth.uid);}
-  match /recurrenceInstances/{id}{allow get:if(signed()&&!exists(/databases/$(database)/documents/recurrenceInstances/$(id))&&(activeStaff()||pm()||owner()))||readTask(resource.data);allow list:if readTask(resource.data);allow create:if !exists(deletionPath(id))&&createOccurrence(request.resource.data);allow update:if validStatus(request.resource.data)&&request.resource.data.createdByUid==resource.data.createdByUid&&((pm()&&(resource.data.visibility=='team'||(resource.data.visibility=='manager_private'&&resource.data.assigneeUid==request.auth.uid)))||(owner()&&resource.data.visibility=='owner_private'&&resource.data.assigneeUid==request.auth.uid)||ownerTaskUpdate()||staffUpdate(resource.data)||approveTaskUpdate(resource.data,id)||returnTaskUpdate(resource.data));allow delete:if (pm()&&(resource.data.visibility=='team'||(resource.data.visibility=='manager_private'&&resource.data.assigneeUid==request.auth.uid)))||(owner()&&(resource.data.visibility=='team'||(resource.data.visibility=='owner_private'&&resource.data.assigneeUid==request.auth.uid)))||canStaffDelete(resource.data);}
-  match /evaluations/{id}{allow get,list:if admin()||isReviewerFor(resource.data.projectId);allow create:if (admin()||(isReviewerFor(request.resource.data.projectId)&&approvedAfterForEvaluation(request.resource.data,id)))&&request.resource.data.byUid==request.auth.uid&&validReviewWeight(request.resource.data.weight)&&request.resource.data.score is number&&request.resource.data.score>=0&&request.resource.data.score<=100&&((exists(/databases/$(database)/documents/tasks/$(request.resource.data.taskId))&&get(/databases/$(database)/documents/tasks/$(request.resource.data.taskId)).data.visibility=='team')||(exists(/databases/$(database)/documents/recurrenceInstances/$(request.resource.data.taskId))&&get(/databases/$(database)/documents/recurrenceInstances/$(request.resource.data.taskId)).data.visibility=='team'));allow update:if admin()&&request.resource.data.taskId==resource.data.taskId;allow delete:if false;}
-  match /activityHistory/{id}{allow get:if ((admin()||activeStaff())&&!exists(eventPath(id)))||(resource.data.visibility=='manager_private'?(pm()&&resource.data.ownerUid==request.auth.uid):resource.data.visibility=='owner_private'?(owner()&&resource.data.ownerUid==request.auth.uid):(resource.data.visibility=='team'&&(admin()||isReviewerFor(resource.data.get('projectId',''))||(activeStaff()&&resource.data.get('kind','')!='grade'&&(resource.data.actorUid==request.auth.uid||resource.data.assigneeUid==request.auth.uid||resource.data.createdByUid==request.auth.uid)))));allow list:if resource.data.visibility=='manager_private'?(pm()&&resource.data.ownerUid==request.auth.uid):resource.data.visibility=='owner_private'?(owner()&&resource.data.ownerUid==request.auth.uid):(resource.data.visibility=='team'&&(admin()||isReviewerFor(resource.data.get('projectId',''))||(activeStaff()&&resource.data.get('kind','')!='grade'&&(resource.data.actorUid==request.auth.uid||resource.data.assigneeUid==request.auth.uid||resource.data.createdByUid==request.auth.uid))));allow create:if (admin()||activeStaff())&&request.resource.data.actorUid==request.auth.uid&&request.resource.data.taskId is string&&request.resource.data.createdByUid is string&&((request.resource.data.visibility=='team'&&(request.resource.data.assigneeUid==request.auth.uid||request.resource.data.createdByUid==request.auth.uid||admin()||(request.resource.data.kind in ['review_approved','review_returned']&&isReviewerFor(request.resource.data.get('projectId','')))))||(((request.resource.data.visibility=='manager_private'&&pm())||(request.resource.data.visibility=='owner_private'&&owner()))&&request.resource.data.ownerUid==request.auth.uid&&request.resource.data.assigneeUid==request.auth.uid));allow update,delete:if false;}
+  match /tasks/{id}{allow get:if ((admin()||activeStaff())&&!exists(taskPath(id)))||readTask(resource.data);allow list:if readTask(resource.data);allow create:if !exists(deletionPath(id))&&createTask(request.resource.data)&&validFollowup(request.resource.data);allow update:if routedTaskUpdate(resource.data,id);allow delete:if (pm()&&(resource.data.visibility=='team'||(resource.data.visibility=='manager_private'&&resource.data.assigneeUid==request.auth.uid)))||(owner()&&(resource.data.visibility=='team'||(resource.data.visibility=='owner_private'&&resource.data.assigneeUid==request.auth.uid)))||canStaffDelete(resource.data);}
+  // V25.14: a submitted team recurrence has an explicit, atomic decision.
+  // Only an administrator or the assigned project's eligible supervisor can decide.
+  // Only the authenticated system owner may decide their own team request.
+  function recurrenceDecision(d){
+    let next=request.resource.data;
+    return d.visibility=='team'&&d.state=='pending'
+      &&(owner()||(d.createdByUid!=request.auth.uid&&d.assigneeUid!=request.auth.uid))
+      &&(admin()||assignSubordinate(d.assigneeUid,d.projectId))
+      &&next.diff(d).affectedKeys().hasOnly(['state','weight','reviewedByUid','reviewedAt','rejectionReason'])
+      &&next.reviewedByUid==request.auth.uid&&next.reviewedAt is string&&next.reviewedAt.size()<=40
+      &&next.rejectionReason is string&&next.rejectionReason.size()<=800
+      &&((next.state=='active'&&validReviewWeight(next.weight)&&next.rejectionReason=='')
+        ||(next.state=='rejected'&&next.rejectionReason.size()>0&&next.get('weight',0)==d.get('weight',0)));
+  }
+  match /recurrences/{id}{allow get:if (admin()&&!exists(recurrencePath(id)))||readTask(resource.data);allow list:if readTask(resource.data);allow create:if createRec(request.resource.data)&&((admin()&&request.resource.data.state in ['pending','active'])||(!admin()&&request.resource.data.state=='pending'));allow update:if weightException(resource.data,id,true)||(!request.resource.data.diff(resource.data).affectedKeys().hasAny(['weightCorrectionId','weightSchedule'])&&validWeightUpdate(resource.data)&&((resource.data.state=='pending'&&request.resource.data.state!=resource.data.state)?recurrenceDecision(resource.data):((pm()&&(resource.data.visibility=='team'||(resource.data.visibility=='manager_private'&&resource.data.assigneeUid==request.auth.uid)))||(owner()&&resource.data.visibility=='owner_private'&&resource.data.assigneeUid==request.auth.uid)||(owner()&&resource.data.visibility=='team'&&request.resource.data.visibility=='team'&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','projectId','start','end','frequency','weekday','monthDay','workOnly','intervalDays','intervalBasis','scheduleFrom','scheduleAnchor','description','state','updatedAt','assigneeUid','createdByUid','visibility','weight','excluded'])&&(request.resource.data.get('weight',0)==resource.data.get('weight',0)||(resource.data.state in ['active','paused']&&validReviewWeight(request.resource.data.weight))))||(activeStaff()&&resource.data.visibility=='team'&&resource.data.createdByUid==request.auth.uid&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['excluded'])))));allow delete:if(pm()&&(resource.data.visibility=='team'||(resource.data.visibility=='manager_private'&&resource.data.assigneeUid==request.auth.uid)))||(owner()&&(resource.data.visibility=='team'||(resource.data.visibility=='owner_private'&&resource.data.assigneeUid==request.auth.uid)))||(activeStaff()&&resource.data.visibility=='team'&&resource.data.createdByUid==request.auth.uid);}
+  match /recurrenceInstances/{id}{allow get:if(signed()&&!exists(/databases/$(database)/documents/recurrenceInstances/$(id))&&(activeStaff()||pm()||owner()))||readTask(resource.data);allow list:if readTask(resource.data);allow create:if !exists(deletionPath(id))&&createOccurrence(request.resource.data);allow update:if routedTaskUpdate(resource.data,id);allow delete:if (pm()&&(resource.data.visibility=='team'||(resource.data.visibility=='manager_private'&&resource.data.assigneeUid==request.auth.uid)))||(owner()&&(resource.data.visibility=='team'||(resource.data.visibility=='owner_private'&&resource.data.assigneeUid==request.auth.uid)))||canStaffDelete(resource.data);}
+  match /evaluations/{id}{allow get,list:if admin()||isReviewerFor(resource.data.projectId);allow create:if (admin()||(isReviewerFor(request.resource.data.projectId)&&approvedAfterForEvaluation(request.resource.data,id)))&&request.resource.data.byUid==request.auth.uid&&(request.resource.data.assigneeUid!=request.auth.uid||owner())&&approvedAfterForEvaluation(request.resource.data,id)&&validReviewWeight(request.resource.data.weight)&&evaluationWeightMatches(request.resource.data)&&request.resource.data.score is number&&request.resource.data.score>=0&&request.resource.data.score<=100&&((exists(/databases/$(database)/documents/tasks/$(request.resource.data.taskId))&&get(/databases/$(database)/documents/tasks/$(request.resource.data.taskId)).data.visibility=='team')||(exists(/databases/$(database)/documents/recurrenceInstances/$(request.resource.data.taskId))&&get(/databases/$(database)/documents/recurrenceInstances/$(request.resource.data.taskId)).data.visibility=='team'));allow update:if false;allow delete:if false;}
+  match /activityHistory/{id}{allow get:if ((admin()||activeStaff())&&!exists(eventPath(id)))||(resource.data.visibility=='manager_private'?(pm()&&resource.data.ownerUid==request.auth.uid):resource.data.visibility=='owner_private'?(owner()&&resource.data.ownerUid==request.auth.uid):(resource.data.visibility=='team'&&(admin()||isReviewerFor(resource.data.get('projectId',''))||(activeStaff()&&resource.data.get('kind','')!='grade'&&(resource.data.actorUid==request.auth.uid||resource.data.assigneeUid==request.auth.uid||resource.data.createdByUid==request.auth.uid)))));allow list:if resource.data.visibility=='manager_private'?(pm()&&resource.data.ownerUid==request.auth.uid):resource.data.visibility=='owner_private'?(owner()&&resource.data.ownerUid==request.auth.uid):(resource.data.visibility=='team'&&(admin()||isReviewerFor(resource.data.get('projectId',''))||(activeStaff()&&resource.data.get('kind','')!='grade'&&(resource.data.actorUid==request.auth.uid||resource.data.assigneeUid==request.auth.uid||resource.data.createdByUid==request.auth.uid))));allow create:if (admin()||activeStaff())&&request.resource.data.actorUid==request.auth.uid&&request.resource.data.taskId is string&&request.resource.data.createdByUid is string&&((request.resource.data.visibility=='team'&&(request.resource.data.assigneeUid==request.auth.uid||request.resource.data.createdByUid==request.auth.uid||admin()||(request.resource.data.kind in ['review_approved','review_returned','comment','grade']&&isReviewerFor(request.resource.data.get('projectId','')))))||(((request.resource.data.visibility=='manager_private'&&pm())||(request.resource.data.visibility=='owner_private'&&owner()))&&request.resource.data.ownerUid==request.auth.uid&&request.resource.data.assigneeUid==request.auth.uid));allow update,delete:if false;}
   // Immutable deletion markers prevent old offline clients resurrecting deleted task IDs.
   // Staff can request cleanup of a task assigned to their UID; managers resolve it.
   // A request does not itself remove or change any task.
@@ -181,10 +339,48 @@ service cloud.firestore {
   }
   match /monthlyReviews/{id}{
     allow get,list:if admin();
-    allow create,update:if admin()&&request.resource.data.id==id&&request.resource.data.score is number&&request.resource.data.score>=0&&request.resource.data.score<=100&&request.resource.data.byUid==request.auth.uid;
+    function validReviewData(d){return admin()&&d.id==id&&d.assigneeUid is string&&(d.assigneeUid!=request.auth.uid||owner())&&exists(/databases/$(database)/documents/users/$(d.assigneeUid))&&get(/databases/$(database)/documents/users/$(d.assigneeUid)).data.status=='active'&&staff(get(/databases/$(database)/documents/users/$(d.assigneeUid)).data.role)&&d.monthKey is string&&d.monthKey.matches('^[0-9]{4}/(0[1-9]|1[0-2])$')&&id==d.assigneeUid+'_'+d.monthKey.split('/')[0]+'-'+d.monthKey.split('/')[1]&&d.score is number&&d.score>=20&&d.score<=100&&d.responsibility is int&&d.responsibility in [1,2,3,4,5]&&d.collaboration is int&&d.collaboration in [1,2,3,4,5]&&d.discipline is int&&d.discipline in [1,2,3,4,5]&&d.initiative is int&&d.initiative in [1,2,3,4,5]&&d.learning is int&&d.learning in [1,2,3,4,5]&&d.history is list;}
+    function validBehaviorScore(d){let points=(d.responsibility*2+d.collaboration+d.discipline+d.initiative+d.learning)*20;return d.score is int&&d.score*6<=points+3&&d.score*6>points-3;}
+    function sameReviewIdentity(d){return d.assigneeUid==resource.data.assigneeUid&&d.monthKey==resource.data.monthKey;}
+    function addedHistory(d){return d.history.size()==resource.data.get('history',[]).size()+1&&d.history.hasAll(resource.data.get('history',[]));}
+    function lockTransition(d){return d.diff(resource.data).affectedKeys().hasOnly(['locked','snapshot','lockReason','lockByUid','lockAt','history'])&&d.lockByUid==request.auth.uid&&d.lockAt is string&&addedHistory(d)&&((!resource.data.get('locked',false)&&d.locked==true&&d.snapshot is map&&d.snapshot.final is number&&d.snapshot.final>=0&&d.snapshot.final<=100&&d.snapshot.behavior==resource.data.score&&d.snapshot.activity is number&&d.snapshot.activity>=0&&d.snapshot.activity<=100&&d.snapshot.final*10<=d.snapshot.activity*7+d.snapshot.behavior*3+5&&d.snapshot.final*10>d.snapshot.activity*7+d.snapshot.behavior*3-5)||(resource.data.get('locked',false)&&d.locked==false&&d.snapshot==null&&d.lockReason is string&&d.lockReason.size()>0&&d.lockReason.size()<=1200));}
+    allow create:if validReviewData(request.resource.data)&&validBehaviorScore(request.resource.data)&&request.resource.data.byUid==request.auth.uid&&request.resource.data.get('locked',false)==false&&request.resource.data.history.size()==0;
+    allow update:if validReviewData(request.resource.data)&&sameReviewIdentity(request.resource.data)&&((!resource.data.get('locked',false)&&request.resource.data.get('locked',false)==false&&validBehaviorScore(request.resource.data)&&request.resource.data.byUid==request.auth.uid&&addedHistory(request.resource.data))||lockTransition(request.resource.data));
     allow delete:if false;
   }
   match /settings/{id}{allow get,list:if admin();allow create,update,delete:if owner();}
+  // V25.26: comments and read receipts are isolated from task/grade mutations.
+  match /commentThreadLinks/{key} {
+    function trashPath(id){return /databases/$(database)/documents/taskTrash/$(id);}
+    function validLink(d){
+      let tr=trashPath(d.fromTrashId);
+      let target=taskPath(d.currentTaskId);
+      return admin()&&d.keys().hasAll(['originCollection','originId','currentTaskId','fromTrashId'])&&d.keys().hasOnly(['originCollection','originId','currentTaskId','fromTrashId'])&&d.originCollection in ['tasks','recurrenceInstances']&&d.originId is string&&d.currentTaskId is string&&d.fromTrashId is string&&key==d.originCollection+'_'+d.originId&&exists(tr)&&readTask(get(tr).data.task)&&!existsAfter(tr)&&!exists(target)&&existsAfter(target)&&getAfter(target).data.restoredFromId==d.fromTrashId&&getAfter(target).data.commentThreadId==d.originId&&getAfter(target).data.commentThreadCollection==d.originCollection&&getAfter(target).data.visibility==get(tr).data.visibility&&getAfter(target).data.assigneeUid==get(tr).data.assigneeUid&&get(tr).data.task.get('commentThreadId',d.fromTrashId)==d.originId&&get(tr).data.task.get('commentThreadCollection',get(tr).data.collection)==d.originCollection;
+    }
+    allow get:if admin()&&exists(taskPath(resource.data.currentTaskId))&&readTask(get(taskPath(resource.data.currentTaskId)).data);
+    allow list,delete:if false;
+    allow create:if validLink(request.resource.data)&&request.resource.data.originId==request.resource.data.fromTrashId;
+    allow update:if validLink(request.resource.data)&&request.resource.data.originId==resource.data.originId&&request.resource.data.originCollection==resource.data.originCollection&&request.resource.data.fromTrashId==resource.data.currentTaskId;
+  }
+  match /{taskCollection}/{taskId}/comments/{commentId} {
+    function originalParent(){return /databases/$(database)/documents/$(taskCollection)/$(taskId);}
+    function linkPath(){let key=taskCollection+'_'+taskId;return /databases/$(database)/documents/commentThreadLinks/$(key);}
+    function parentPath(){return exists(originalParent())?originalParent():exists(linkPath())?taskPath(get(linkPath()).data.currentTaskId):originalParent();}
+    function parentVisible(){return taskCollection in ['tasks','recurrenceInstances']&&exists(parentPath())&&readTask(get(parentPath()).data);}
+    function scopeMatches(d){return d.scope==get(parentPath()).data.visibility;}
+    function validText(t){return t is string&&t.size()>0&&t.size()<=1200;}
+    function validAuthorRole(r){return (owner()&&r in ['مالک سیستم','سرپرست'])||(pm()&&r=='مدیر کنترل پروژه')||(activeStaff()&&((profile().role=='supervisor'&&r=='سرپرست')||(profile().role=='senior'&&r=='کارشناس ارشد')||(profile().role=='expert'&&r=='کارشناس')||(profile().role=='intern'&&r=='کارآموز')));}
+
+    function validReply(d){return d.replyTo is string&&d.replyTo.size()<=150&&d.replyQuote is string&&d.replyQuote.size()<=300&&(d.replyTo==''||(d.replyTo!=commentId&&exists(/databases/$(database)/documents/$(taskCollection)/$(taskId)/comments/$(d.replyTo))&&get(/databases/$(database)/documents/$(taskCollection)/$(taskId)/comments/$(d.replyTo)).data.scope==d.scope));}
+    function validCreate(d){return d.keys().hasAll(['scope','authorUid','authorName','authorRole','text','replyTo','replyQuote','createdAt','editedAt','deleted','deletedAt','readBy'])&&d.keys().hasOnly(['scope','authorUid','authorName','authorRole','text','replyTo','replyQuote','createdAt','editedAt','deleted','deletedAt','readBy'])&&scopeMatches(d)&&d.authorUid==request.auth.uid&&d.authorName is string&&d.authorName.size()<=160&&d.authorRole is string&&d.authorRole.size()<=80&&validAuthorRole(d.authorRole)&&validText(d.text)&&validReply(d)&&d.createdAt==request.time&&d.editedAt==null&&d.deleted==false&&d.deletedAt==null&&d.readBy is map&&d.readBy.size()==0;}
+    function validReceipt(d){let uid=request.auth.uid;return !resource.data.deleted&&resource.data.authorUid!=uid&&d.diff(resource.data).affectedKeys().hasOnly(['readBy'])&&d.readBy is map&&d.readBy.diff(resource.data.readBy).affectedKeys().hasOnly([uid])&&!(uid in resource.data.readBy)&&uid in d.readBy&&d.readBy[uid] is map&&d.readBy[uid].keys().hasOnly(['name','at'])&&d.readBy[uid].name is string&&d.readBy[uid].name.size()<=160&&d.readBy[uid].at==request.time;}
+    function validAuthorEdit(d){return resource.data.authorUid==request.auth.uid&&!resource.data.deleted&&((d.diff(resource.data).affectedKeys().hasOnly(['text','editedAt'])&&validText(d.text)&&d.editedAt==request.time)||(d.diff(resource.data).affectedKeys().hasOnly(['text','deleted','deletedAt'])&&d.text==''&&d.deleted==true&&d.deletedAt==request.time));}
+    allow get:if parentVisible()&&(!exists(/databases/$(database)/documents/$(taskCollection)/$(taskId)/comments/$(commentId))||scopeMatches(resource.data));
+    allow list:if parentVisible()&&scopeMatches(resource.data);
+    allow create:if parentVisible()&&validCreate(request.resource.data);
+    allow update:if parentVisible()&&scopeMatches(resource.data)&&(validReceipt(request.resource.data)||validAuthorEdit(request.resource.data));
+    allow delete:if false;
+  }
   match /{doc=**}{allow read,write:if false;}
  }
 }
