@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>تست اعلان گوشی PCH</title>
+<style>body{font:1rem/1.9 system-ui,sans-serif;margin:0;background:#f2f6fa;color:#192531}main{max-width:29rem;margin:10vh auto 0;padding:1.55rem;background:white;border-radius:1rem;box-shadow:0 12px 40px #19314b17}h1{font-size:1.35rem;margin:0}button{background:#086f65;color:white;padding:.75rem 1rem;margin-top:.35rem;font:inherit;border:0;border-radius:.65rem;cursor:pointer}button:disabled{opacity:.55}a{color:#075f57}p{margin:.65rem 0}@media(prefers-color-scheme:dark){body{background:#151d25;color:#eff4fa}main{background:#21303c}a{color:#83e3d8}}</style>
+<main><h1>تست اعلان گوشی PCH</h1><p>این آزمون فقط برای حساب آرش است و هیچ وظیفه‌ای را تغییر نمی‌دهد.</p><p role="status" id="status">دارم ورود به PCH را بررسی می‌کنم…</p><button id="enroll" disabled>ارسال یک اعلان آزمایشی</button><p><a href="../">برگشت به PCH</a></p></main>
+<script type="module">
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
+import {getAuth,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
+import {getFirestore,doc,setDoc,getDocFromServer,serverTimestamp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
+const app=initializeApp({apiKey:'AIzaSyB33B6zHMBbQyfvRlo9M_AkuXJV8_votME',authDomain:'project-controls-hub-8bb30.firebaseapp.com',projectId:'project-controls-hub-8bb30',appId:'1:867802858246:web:5715422679339e5934d487'});
+const auth=getAuth(app), db=getFirestore(app), ref=doc(db,'pchAndroidCanary','ownerPhone');
+const b=document.getElementById('enroll'), s=document.getElementById('status');
+const eligible=()=>!!auth.currentUser;
+const expiresAt=Date.parse('2026-12-22T06:00:00Z');
+const expired=()=>Date.now()>=expiresAt;
+const webKey='BBtj4NyM6-7qcuHZOAjElLanUdFwhX3stkgfIu11WOC-k9eaQI1GODUCFSaVQHukUG4xcShaZBnZsTn5Pf95fKs';
+const say=x=>s.textContent=x;
+if(!('Notification' in window&&'serviceWorker' in navigator&&'PushManager' in window))say('این پیوند را با Chrome روی گوشی اندروید باز کن.');
+else onAuthStateChanged(auth,async user=>{
+ b.disabled=true;
+ if(expired()){say('زمان این آزمون به پایان رسیده.');return}
+ if(!user){say('اول در همین Chrome وارد PCH شو و بعد به این صفحه برگرد.');return}
+ 
+ try{const x=await getDocFromServer(ref);if(!eligible())return;
+ if(x.exists()){say('آزمون قبلاً ثبت شده. دوباره اعلانی ارسال نمی‌شود.');return}
+ say('دکمه را بزن و در صورت درخواست، اعلان‌ها را مجاز کن.');b.disabled=false;
+ }catch(e){say(e?.code==='permission-denied'?'این آزمون برای این حساب در دسترس نیست.':'ارتباط با آزمون برقرار نشد. صفحه را دوباره باز کن.')}
+});
+b.addEventListener('click',async ()=>{
+ if(!eligible()||b.disabled||expired())return;
+ b.disabled=true;
+ try{
+ const permission=await Notification.requestPermission();
+ if(permission!=='granted'){say('مجوز اعلان داده نشد. از تنظیمات این سایت، اعلان‌ها را فعال کن.');b.disabled=false;return}
+ const reg=await navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'});
+ if(reg.scope!==new URL('./',location.href).href)throw Error('wrong pilot scope');
+ const ready=await navigator.serviceWorker.ready;
+ if(ready.scope!==reg.scope||!eligible())throw Error('wrong current scope or identity');
+ const prior=await ready.pushManager.getSubscription();
+ const sub=prior||await ready.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(atob(webKey.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0))});
+ const x=sub.toJSON();
+ await setDoc(ref,{state:'queued',endpoint:x.endpoint,p256dh:x.keys.p256dh,authKey:x.keys.auth,createdAt:serverTimestamp()});
+ say('آزمون ثبت شد. می‌تونی صفحه را ببندی و منتظر اعلان بمانی.');
+ }catch{say('ثبت موفق نشد. از همین Chrome دوباره صفحه را باز کن.');}
+});
+</script></html>
