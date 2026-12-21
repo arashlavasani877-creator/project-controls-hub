@@ -249,7 +249,7 @@ service cloud.firestore {
         n.get('originalDue','')==d.get('originalDue','')));
   }
   function ownerTaskUpdate(){return owner()&&resource.data.visibility=='team'&&request.resource.data.visibility=='team'&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','projectId','due','originalDue','plannedStart','dueChangeReason','priority','description','status','blockReason','notes','submittedAt','updatedAt','assigneeUid','createdByUid','visibility','weight','evalId','reviewState','firstSubmittedAt','lastSubmittedAt','progress']);}
-  match /adminAccess/{uid}{allow get:if signed()&&request.auth.uid==uid;allow list:if admin();allow create:if signed()&&request.auth.uid==uid&&request.resource.data.uid==uid&&request.resource.data.email==request.auth.token.email&&request.resource.data.active==true&&request.resource.data.role==(request.auth.token.email=='behrooz73.vosough@gmail.com'?'projectControlsManager':request.auth.token.email=='arashlavasani891@gmail.com'?'systemOwner':'')&&request.resource.data.keys().hasOnly(['uid','email','name','role','active','createdAt']);allow update:if signed()&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','active'])
+  match /adminAccess/{uid}{allow get:if pushOrdinaryAuth()&&request.auth.uid==uid;allow list:if admin();allow create:if pushOrdinaryAuth()&&request.auth.uid==uid&&request.resource.data.uid==uid&&request.resource.data.email==request.auth.token.email&&request.resource.data.active==true&&request.resource.data.role==(request.auth.token.email=='behrooz73.vosough@gmail.com'?'projectControlsManager':request.auth.token.email=='arashlavasani891@gmail.com'?'systemOwner':'')&&request.resource.data.keys().hasOnly(['uid','email','name','role','active','createdAt']);allow update:if pushOrdinaryAuth()&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','active'])
     &&request.resource.data.uid==resource.data.uid
     &&request.resource.data.email==resource.data.email
     &&request.resource.data.role==resource.data.role
@@ -262,12 +262,12 @@ service cloud.firestore {
       ||(owner()&&resource.data.role=='projectControlsManager'&&resource.data.email=='behrooz73.vosough@gmail.com')
       ||(pm()&&uid==request.auth.uid&&resource.data.role=='projectControlsManager'&&request.resource.data.active==resource.data.active)
     );allow delete:if false;}
-  match /membershipRequests/{uid}{allow get:if(signed()&&request.auth.uid==uid)||admin();allow list:if admin();allow create:if signed()&&request.auth.uid==uid&&request.resource.data.uid==uid&&request.resource.data.email==request.auth.token.email&&request.resource.data.status=='pending'&&request.resource.data.keys().hasOnly(['uid','email','name','status','createdAt']);allow update:if (admin()&&request.resource.data.uid==uid&&request.resource.data.email==resource.data.email&&request.resource.data.status in ['pending','approved','rejected'])||(signed()&&request.auth.uid==uid&&hasProfile()&&profile().status=='disabled'&&profile().get('removed',false)==true&&resource.data.uid==uid&&resource.data.email==request.auth.token.email&&resource.data.status=='approved'&&request.resource.data.status=='pending'&&request.resource.data.createdAt==request.time&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','createdAt']));allow delete:if false;}
+  match /membershipRequests/{uid}{allow get:if(pushOrdinaryAuth()&&request.auth.uid==uid)||admin();allow list:if admin();allow create:if pushOrdinaryAuth()&&request.auth.uid==uid&&request.resource.data.uid==uid&&request.resource.data.email==request.auth.token.email&&request.resource.data.status=='pending'&&request.resource.data.createdAt==request.time&&request.resource.data.keys().hasOnly(['uid','email','name','status','createdAt']);allow update:if (admin()&&request.resource.data.uid==uid&&request.resource.data.email==resource.data.email&&request.resource.data.status in ['pending','approved','rejected'])||(pushOrdinaryAuth()&&request.auth.uid==uid&&hasProfile()&&profile().status=='disabled'&&profile().get('removed',false)==true&&resource.data.uid==uid&&resource.data.email==request.auth.token.email&&resource.data.status=='approved'&&request.resource.data.status=='pending'&&request.resource.data.createdAt==request.time&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','createdAt']));allow delete:if false;}
   // App presence is self-reported at server time. Only managers read team presence.
   // A stale heartbeat (>125 seconds) is displayed offline by the UI.
   match /presence/{uid}{
-    allow get,list: if admin() || (signed() && request.auth.uid == uid);
-    allow create,update: if signed() && request.auth.uid == uid
+    allow get,list: if admin() || (pushOrdinaryAuth() && request.auth.uid == uid);
+    allow create,update: if pushOrdinaryAuth() && request.auth.uid == uid
       && (admin() || activeStaff())
       && request.resource.data.keys().hasOnly(['uid','online','lastSeen'])
       && request.resource.data.uid == uid
@@ -275,7 +275,7 @@ service cloud.firestore {
       && request.resource.data.lastSeen == request.time;
     allow delete: if false;
   }
-  match /users/{uid}{allow get:if(signed()&&request.auth.uid==uid)||admin()||(supervisor()&&resource.data.get('projectIds',[]).hasAny(profile().projectIds));allow list:if admin()||(supervisor()&&resource.data.projectIds.hasAny(profile().projectIds));allow create:if admin()&&request.resource.data.uid==uid&&request.resource.data.email is string&&(request.resource.data.status=='disabled'||staff(request.resource.data.role))&&(owner()||(!isProtectedOwnerDirectory(uid)&&request.resource.data.email!='arashlavasani891@gmail.com'));allow update:if admin()&&request.resource.data.uid==uid&&request.resource.data.email is string&&(request.resource.data.status=='disabled'||staff(request.resource.data.role))&&(owner()||(!isProtectedOwnerDirectory(uid)&&resource.data.email!='arashlavasani891@gmail.com'&&request.resource.data.email!='arashlavasani891@gmail.com'));allow delete:if pm()&&uid!=request.auth.uid&&!isProtectedOwnerDirectory(uid);}
+  match /users/{uid}{allow get:if(pushOrdinaryAuth()&&request.auth.uid==uid)||admin()||(supervisor()&&resource.data.get('projectIds',[]).hasAny(profile().projectIds));allow list:if admin()||(supervisor()&&resource.data.projectIds.hasAny(profile().projectIds));allow create:if admin()&&request.resource.data.uid==uid&&request.resource.data.email is string&&(request.resource.data.status=='disabled'||staff(request.resource.data.role))&&(owner()||(!isProtectedOwnerDirectory(uid)&&request.resource.data.email!='arashlavasani891@gmail.com'));allow update:if admin()&&request.resource.data.uid==uid&&request.resource.data.email is string&&(request.resource.data.status=='disabled'||staff(request.resource.data.role))&&(owner()||(!isProtectedOwnerDirectory(uid)&&resource.data.email!='arashlavasani891@gmail.com'&&request.resource.data.email!='arashlavasani891@gmail.com'));allow delete:if pm()&&uid!=request.auth.uid&&!isProtectedOwnerDirectory(uid);}
   match /projects/{id}{allow get:if admin()||(activeStaff()&&id in profile().projectIds);allow list:if admin();allow create,update,delete:if admin();}
   match /tasks/{id}{allow get:if ((admin()||activeStaff())&&!exists(taskPath(id)))||readTask(resource.data);allow list:if readTask(resource.data);allow create:if !exists(deletionPath(id))&&createTask(request.resource.data)&&validFollowup(request.resource.data);allow update:if routedTaskUpdate(resource.data,id);allow delete:if (pm()&&(resource.data.visibility=='team'||(resource.data.visibility=='manager_private'&&resource.data.assigneeUid==request.auth.uid)))||(owner()&&(resource.data.visibility=='team'||(resource.data.visibility=='owner_private'&&resource.data.assigneeUid==request.auth.uid)))||canStaffDelete(resource.data);}
   // V25.14: a submitted team recurrence has an explicit, atomic decision.
@@ -324,7 +324,7 @@ service cloud.firestore {
     allow delete:if false;
   }
   match /deletedTasks/{id}{
-    allow get:if signed();
+    allow get:if pushOrdinaryAuth();
     allow list:if false;
     allow create:if canCreateDeletionMarker(id)&&request.resource.data.deleted==true
       &&request.resource.data.keys().hasOnly(['deleted','deletedAt']);
@@ -397,6 +397,164 @@ service cloud.firestore {
     allow update:if parentVisible()&&scopeMatches(resource.data)&&(validReceipt(request.resource.data)||validAuthorEdit(request.resource.data));
     allow delete:if false;
   }
+  function pushOrdinaryAuth(){return signed()&&request.auth.uid!='4TJJkeNUI4RV5CYvnPvgliO9NJv2'&&request.auth.uid!='jwqWh3P36Mg1eLE7MkTYd3MwHwK2';}
+  // PCH opt-in notifications. Private per-account device; event and claim IDs are synthetic routing metadata.
+  // Each delivery is bounded to a short queue window and revalidated against live tasks.
+  function pushDispatcher(){return request.auth!=null&&request.auth.uid=='4TJJkeNUI4RV5CYvnPvgliO9NJv2'&&request.auth.token.email=='pch-team-c090ba862711a8@example.net';}
+  function pushMember(){return !pushDispatcher()&&(admin()||activeStaff());}
+  function pushRecipientActive(uid){
+    let u=/databases/$(database)/documents/users/$(uid);
+    let a=/databases/$(database)/documents/adminAccess/$(uid);
+    return (exists(u)&&get(u).data.status=='active'&&staff(get(u).data.role)&&
+            get(u).data.get('removed',false)==false)||
+           (exists(a)&&get(a).data.active==true&&get(a).data.role in ['systemOwner','projectControlsManager']);
+  }
+  // One opt-in phone per account. Any member can delete their own registration.
+  match /pchPushDevices/{uid} {
+    function validDevice(d) {
+      return d.keys().hasAll(['endpoint','p256dh','authKey','updatedAt'])&&
+        d.keys().hasOnly(['endpoint','p256dh','authKey','updatedAt'])&&
+        d.endpoint is string&&d.endpoint.size()<=2200&&
+        d.endpoint.matches('^https://fcm[.]googleapis[.]com/(fcm/send|wp)/[A-Za-z0-9_:-]+$')&&
+        d.p256dh is string&&d.p256dh.matches('^[A-Za-z0-9_-]{87}$')&&
+        d.authKey is string&&d.authKey.matches('^[A-Za-z0-9_-]{22}$')&&
+        d.updatedAt==request.time;
+    }
+    allow get: if (pushDispatcher()&&pushRecipientActive(uid))||(pushMember()&&uid==request.auth.uid);
+    allow list: if false;
+    allow create,update: if pushMember()&&uid==request.auth.uid&&validDevice(request.resource.data);
+    allow delete: if signed()&&uid==request.auth.uid&&!pushDispatcher();
+  }
+  // The PM alone receives membership alerts; owner approval permissions do not change.
+  function pushMembershipReviewer(uid){
+    let a=/databases/$(database)/documents/adminAccess/$(uid);
+    return uid=='qoKsA7KK8tWFQHSHu0cex4fJts82'&&exists(a)&&get(a).data.active==true&&
+      get(a).data.role=='projectControlsManager'&&get(a).data.email=='behrooz73.vosough@gmail.com';
+  }
+  function pushMembershipSource(uid){
+    return /databases/$(database)/documents/membershipRequests/$(uid);
+  }
+  function pushMembershipMarker(uid){
+    return /databases/$(database)/documents/pchMembershipPushSeen/$(uid);
+  }
+  // Server-only metadata; replace the marker only for a newly committed pending request.
+  match /pchMembershipPushSeen/{uid} {
+    function validMarker(d) {
+      let m=pushMembershipSource(uid);
+      let e=/databases/$(database)/documents/pchPushEvents/$(d.eventId);
+      return d.keys().hasAll(['requestAt','eventId'])&&d.keys().hasOnly(['requestAt','eventId'])&&
+        d.requestAt is timestamp&&d.eventId is string&&d.eventId.matches('^membershipRequests_[A-Za-z0-9_-]{1,128}_[A-Za-z0-9_-]{1,100}$')&&
+        exists(m)&&get(m).data.uid==uid&&get(m).data.status=='pending'&&
+        get(m).data.createdAt==d.requestAt&&d.requestAt<=request.time&&
+        d.requestAt>=request.time-duration.value(2,'m')&&
+        !exists(e)&&existsAfter(e)&&getAfter(e).data.type=='membership'&&
+        getAfter(e).data.taskId==uid&&getAfter(e).data.requestAt==d.requestAt;
+    }
+    allow create: if pushOrdinaryAuth()&&request.auth.uid==uid&&validMarker(request.resource.data);
+    allow update: if pushOrdinaryAuth()&&request.auth.uid==uid&&validMarker(request.resource.data)&&
+      request.resource.data.requestAt>resource.data.requestAt;
+    allow read,delete: if false;
+  }
+  match /pchPushEvents/{id} {
+    function membershipCurrent(d){
+      let m=pushMembershipSource(d.taskId);
+      return pushMembershipReviewer(d.uid)&&exists(m)&&get(m).data.uid==d.taskId&&
+        get(m).data.status=='pending'&&get(m).data.createdAt==d.requestAt;
+    }
+    function validMembershipEvent(d){
+      let marker=pushMembershipMarker(request.auth.uid);
+      return d.keys().hasAll(['collection','taskId','type','uid','nonce','at','requestAt'])&&
+        d.keys().hasOnly(['collection','taskId','type','uid','nonce','at','requestAt'])&&
+        d.type=='membership'&&d.collection=='membershipRequests'&&d.taskId==request.auth.uid&&
+        d.taskId is string&&d.taskId.matches('^[A-Za-z0-9_-]{1,128}$')&&d.uid is string&&d.uid!=d.taskId&&
+        d.nonce is string&&d.nonce.matches('^[A-Za-z0-9_-]{1,100}$')&&d.at==request.time&&
+        d.requestAt is timestamp&&d.requestAt<=request.time&&d.requestAt>=request.time-duration.value(2,'m')&&
+        id==d.collection+'_'+d.taskId+'_'+d.nonce&&membershipCurrent(d)&&
+        (!exists(marker)||get(marker).data.requestAt<d.requestAt)&&
+        existsAfter(marker)&&getAfter(marker).data.requestAt==d.requestAt&&getAfter(marker).data.eventId==id;
+    }
+    function source(d){return /databases/$(database)/documents/$(d.collection)/$(d.taskId);}
+    function emittedFor(d,after,p) {
+      return (d.type=='assigned'&&d.collection=='tasks'&&
+               after.get('restoredFromId','')==''&&after.status in ['todo','doing']&&
+               ((!exists(p)&&after.createdByUid==request.auth.uid)||
+                (exists(p)&&get(p).data.visibility=='team'&&get(p).data.assigneeUid!=after.assigneeUid)))
+        || (d.type=='returned'&&exists(p)&&get(p).data.status=='done'&&
+            get(p).data.get('evalId',null)==null&&get(p).data.get('reviewState','')!='approved'&&
+            get(p).data.assigneeUid==after.assigneeUid&&after.status=='doing'&&
+            after.reviewState=='returned'&&after.returnedByUid==request.auth.uid&&
+            after.returnEventId==d.nonce&&get(p).data.get('returnEventId','')!=d.nonce);
+    }
+    function validPushPayload(d) {
+      return d.keys().hasAll(['collection','taskId','type','uid','nonce','at'])&&
+        d.keys().hasOnly(['collection','taskId','type','uid','nonce','at'])&&
+        d.collection in ['tasks','recurrenceInstances']&&
+        d.taskId is string&&d.taskId.matches('^[A-Za-z0-9_-]{1,160}$')&&
+        d.nonce is string&&d.nonce.matches('^[A-Za-z0-9_-]{1,100}$')&&
+        d.uid is string&&d.uid.matches('^[A-Za-z0-9_-]{1,128}$')&&d.uid!=request.auth.uid&&
+        d.at==request.time&&id==d.collection+'_'+d.taskId+'_'+d.nonce;
+    }
+    function validPushEvent(d) {
+      let p=source(d);
+      let after=getAfter(p).data;
+      return existsAfter(p)&&after.visibility=='team'&&after.assigneeUid==d.uid&&emittedFor(d,after,p);
+    }
+    function stillActionable(d) {
+      let p=source(d);
+      let t=get(p).data;
+      return exists(p)&&t.visibility=='team'&&t.assigneeUid==d.uid&&
+        ((d.type=='assigned'&&t.status in ['todo','doing'])||
+         (d.type=='returned'&&t.status=='doing'&&t.reviewState=='returned'&&t.returnEventId==d.nonce));
+    }
+    function dispatchClaim(id) { return /databases/$(database)/documents/pchPushClaims/$(id); }
+    allow get: if pushDispatcher()&&request.time <= resource.data.at+duration.value(15,'m')&&(resource.data.type=='membership'?membershipCurrent(resource.data):stillActionable(resource.data));
+    allow list: if pushDispatcher()&&request.query.limit<=8;
+    allow create: if request.resource.data.get('type','')=='membership'?
+      (pushOrdinaryAuth()&&validMembershipEvent(request.resource.data)):
+      (pushMember()&&validPushPayload(request.resource.data)&&validPushEvent(request.resource.data));
+    allow update: if false;
+    function canRetire(d) {
+      let phone=/databases/$(database)/documents/pchPushDevices/$(d.uid);
+      return exists(dispatchClaim(id))||request.time>d.at+duration.value(15,'m')||
+        (d.type=='membership'?!membershipCurrent(d):!stillActionable(d))||!pushRecipientActive(d.uid)||!exists(phone);
+    }
+    allow delete: if pushDispatcher()&&canRetire(resource.data);
+  }
+
+  match /pchPushClaims/{id} {
+    function validClaim(d){
+      let e=/databases/$(database)/documents/pchPushEvents/$(id);
+      return d.keys().hasOnly(['at'])&&d.at==request.time&&exists(e)&&
+        request.time<=get(e).data.at+duration.value(15,'m');
+    }
+    allow get: if pushDispatcher();
+    allow create: if pushDispatcher()&&validClaim(request.resource.data);
+    allow delete: if pushDispatcher()&&
+      !existsAfter(/databases/$(database)/documents/pchPushEvents/$(id))&&
+      (exists(/databases/$(database)/documents/pchPushEvents/$(id))||resource!=null);
+    allow list,update: if false;
+  }
+
+  // Temporary single-phone PCH canary. Does not access or modify any task.
+  match /pchAndroidCanary/ownerPhone {
+    function canaryOwner(){return signed()&&request.auth.uid=='e1iBPXS3P9Y6tpDhywI0GhnO3dn1'&&owner();}
+    function canarySender(){return request.auth!=null&&request.auth.uid=='jwqWh3P36Mg1eLE7MkTYd3MwHwK2'&&request.auth.token.email=='pch-canary-740f9b176d4f35@example.net';}
+    function validPhone(d){
+      return d.keys().hasOnly(['state','endpoint','p256dh','authKey','createdAt'])&&
+        d.state=='queued'&&d.createdAt==request.time&&d.endpoint is string&&d.endpoint.size()<=2200&&
+        d.endpoint.matches('^https://fcm[.]googleapis[.]com/(fcm/send|wp)/[A-Za-z0-9_:-]+$')&&
+        d.p256dh is string&&d.p256dh.matches('^[A-Za-z0-9_-]{87}$')&&d.authKey is string&&d.authKey.matches('^[A-Za-z0-9_-]{22}$');
+    }
+    function queuedFresh(d){return d.state=='queued'&&request.time<=d.createdAt+duration.value(5,'m');}
+    allow get: if canaryOwner()||(canarySender()&&queuedFresh(resource.data));
+    allow create: if canaryOwner()&&validPhone(request.resource.data);
+    allow update: if canarySender()&&queuedFresh(resource.data)&&
+      request.resource.data.keys().hasOnly(['state','createdAt','claimedAt'])&&
+      request.resource.data.state=='claimed'&&request.resource.data.createdAt==resource.data.createdAt&&
+      request.resource.data.claimedAt==request.time;
+    allow list,delete: if false;
+  }
+
   match /{doc=**}{allow read,write:if false;}
  }
 }
