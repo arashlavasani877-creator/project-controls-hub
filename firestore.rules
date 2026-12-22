@@ -297,7 +297,17 @@ service cloud.firestore {
   match /evaluations/{id}{allow get,list:if admin()||isReviewerFor(resource.data.projectId);allow create:if (admin()||(isReviewerFor(request.resource.data.projectId)&&approvedAfterForEvaluation(request.resource.data,id)))&&request.resource.data.byUid==request.auth.uid&&(request.resource.data.assigneeUid!=request.auth.uid||owner())&&approvedAfterForEvaluation(request.resource.data,id)&&validReviewWeight(request.resource.data.weight)&&evaluationWeightMatches(request.resource.data)&&request.resource.data.score is number&&request.resource.data.score>=0&&request.resource.data.score<=100&&((exists(/databases/$(database)/documents/tasks/$(request.resource.data.taskId))&&get(/databases/$(database)/documents/tasks/$(request.resource.data.taskId)).data.visibility=='team')||(exists(/databases/$(database)/documents/recurrenceInstances/$(request.resource.data.taskId))&&get(/databases/$(database)/documents/recurrenceInstances/$(request.resource.data.taskId)).data.visibility=='team'));allow update:if false;allow delete:if false;}
   function linkedProgressEvent(d,id,p){return exists(p)&&existsAfter(p)&&getAfter(p).data.get('progressEventId','')==id&&get(p).data.get('progressEventId','')!=id&&getAfter(p).data.progress==d.progressAfter&&get(p).data.assigneeUid==d.assigneeUid&&get(p).data.projectId==d.projectId&&get(p).data.visibility==d.visibility;}
   function validProgressEvent(d,id){return d.get('kind','')!='progress'||linkedProgressEvent(d,id,taskPath(d.taskId))||linkedProgressEvent(d,id,instancePath(d.taskId));}
-  match /activityHistory/{id}{allow get:if ((admin()||activeStaff())&&!exists(eventPath(id)))||(resource.data.visibility=='manager_private'?(pm()&&resource.data.ownerUid==request.auth.uid):resource.data.visibility=='owner_private'?(owner()&&resource.data.ownerUid==request.auth.uid):(resource.data.visibility=='team'&&(admin()||isReviewerFor(resource.data.get('projectId',''))||(activeStaff()&&resource.data.get('kind','')!='grade'&&(resource.data.actorUid==request.auth.uid||resource.data.assigneeUid==request.auth.uid||resource.data.createdByUid==request.auth.uid)))));allow list:if resource.data.visibility=='manager_private'?(pm()&&resource.data.ownerUid==request.auth.uid):resource.data.visibility=='owner_private'?(owner()&&resource.data.ownerUid==request.auth.uid):(resource.data.visibility=='team'&&(admin()||isReviewerFor(resource.data.get('projectId',''))||(activeStaff()&&resource.data.get('kind','')!='grade'&&(resource.data.actorUid==request.auth.uid||resource.data.assigneeUid==request.auth.uid||resource.data.createdByUid==request.auth.uid))));allow create:if (admin()||activeStaff())&&request.resource.data.actorUid==request.auth.uid&&request.resource.data.taskId is string&&request.resource.data.createdByUid is string&&validProgressEvent(request.resource.data,id)&&((request.resource.data.visibility=='team'&&(request.resource.data.assigneeUid==request.auth.uid||request.resource.data.createdByUid==request.auth.uid||admin()||(request.resource.data.kind in ['review_approved','review_returned','comment','grade']&&isReviewerFor(request.resource.data.get('projectId','')))))||(((request.resource.data.visibility=='manager_private'&&pm())||(request.resource.data.visibility=='owner_private'&&owner()))&&request.resource.data.ownerUid==request.auth.uid&&request.resource.data.assigneeUid==request.auth.uid));allow update,delete:if false;}
+  match /activityHistory/{id}{allow get:if ((admin()||activeStaff())&&!exists(eventPath(id)))||(resource.data.visibility=='manager_private'?(pm()&&resource.data.ownerUid==request.auth.uid):resource.data.visibility=='owner_private'?(owner()&&resource.data.ownerUid==request.auth.uid):(resource.data.visibility=='team'&&(admin()||isReviewerFor(resource.data.get('projectId',''))||(activeStaff()&&resource.data.get('kind','')!='grade'&&(resource.data.actorUid==request.auth.uid||resource.data.assigneeUid==request.auth.uid||resource.data.createdByUid==request.auth.uid)))));
+    // List authorization is positive and query-provable: never infer a permitted kind from != grade or a map default.
+    // Staff list scope matches the app's personal history and comment-bell queries.
+    allow list: if resource.data.visibility=='manager_private'&&pm()&&resource.data.ownerUid==request.auth.uid;
+    allow list: if resource.data.visibility=='owner_private'&&owner()&&resource.data.ownerUid==request.auth.uid;
+    allow list: if resource.data.visibility=='team'&&admin();
+    allow list: if resource.data.visibility=='team'&&isReviewerFor(resource.data.projectId);
+    allow list: if resource.data.visibility=='team'&&activeStaff()&&
+      resource.data.kind in ['new','edit','note','status','review_approved','review_returned','delete','comment','progress']&&
+      (resource.data.actorUid==request.auth.uid||resource.data.assigneeUid==request.auth.uid||resource.data.createdByUid==request.auth.uid);
+    allow create:if (admin()||activeStaff())&&request.resource.data.actorUid==request.auth.uid&&request.resource.data.taskId is string&&request.resource.data.createdByUid is string&&validProgressEvent(request.resource.data,id)&&((request.resource.data.visibility=='team'&&(request.resource.data.assigneeUid==request.auth.uid||request.resource.data.createdByUid==request.auth.uid||admin()||(request.resource.data.kind in ['review_approved','review_returned','comment','grade']&&isReviewerFor(request.resource.data.get('projectId','')))))||(((request.resource.data.visibility=='manager_private'&&pm())||(request.resource.data.visibility=='owner_private'&&owner()))&&request.resource.data.ownerUid==request.auth.uid&&request.resource.data.assigneeUid==request.auth.uid));allow update,delete:if false;}
   // Immutable deletion markers prevent old offline clients resurrecting deleted task IDs.
   // Staff can request cleanup of a task assigned to their UID; managers resolve it.
   // A request does not itself remove or change any task.
@@ -533,26 +543,6 @@ service cloud.firestore {
       !existsAfter(/databases/$(database)/documents/pchPushEvents/$(id))&&
       (exists(/databases/$(database)/documents/pchPushEvents/$(id))||resource!=null);
     allow list,update: if false;
-  }
-
-  // Temporary single-phone PCH canary. Does not access or modify any task.
-  match /pchAndroidCanary/ownerPhone {
-    function canaryOwner(){return signed()&&request.auth.uid=='e1iBPXS3P9Y6tpDhywI0GhnO3dn1'&&owner();}
-    function canarySender(){return request.auth!=null&&request.auth.uid=='jwqWh3P36Mg1eLE7MkTYd3MwHwK2'&&request.auth.token.email=='pch-canary-740f9b176d4f35@example.net';}
-    function validPhone(d){
-      return d.keys().hasOnly(['state','endpoint','p256dh','authKey','createdAt'])&&
-        d.state=='queued'&&d.createdAt==request.time&&d.endpoint is string&&d.endpoint.size()<=2200&&
-        d.endpoint.matches('^https://fcm[.]googleapis[.]com/(fcm/send|wp)/[A-Za-z0-9_:-]+$')&&
-        d.p256dh is string&&d.p256dh.matches('^[A-Za-z0-9_-]{87}$')&&d.authKey is string&&d.authKey.matches('^[A-Za-z0-9_-]{22}$');
-    }
-    function queuedFresh(d){return d.state=='queued'&&request.time<=d.createdAt+duration.value(5,'m');}
-    allow get: if canaryOwner()||(canarySender()&&queuedFresh(resource.data));
-    allow create: if canaryOwner()&&validPhone(request.resource.data);
-    allow update: if canarySender()&&queuedFresh(resource.data)&&
-      request.resource.data.keys().hasOnly(['state','createdAt','claimedAt'])&&
-      request.resource.data.state=='claimed'&&request.resource.data.createdAt==resource.data.createdAt&&
-      request.resource.data.claimedAt==request.time;
-    allow list,delete: if false;
   }
 
   match /{doc=**}{allow read,write:if false;}
