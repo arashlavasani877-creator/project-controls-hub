@@ -948,6 +948,8 @@ html[data-theme="dark"] .check-grid label,html[data-theme="dark"] .pch-report-pe
 .ct3-board .ct3-radar-counts{flex:none}.ct3-board .ct3-radar-counts small{color:#ffbd78}
 .ct3-board .ct3-level.alert .ct3-level-id:after{content:'';display:inline-block;width:5px;height:5px;border-radius:50%;background:#ffbd78;margin-inline-start:2px;vertical-align:middle}
 @media(max-width:420px){.ct3-board .ct3-radar-grid{grid-template-columns:1fr}.ct3-board .ct3-radar-item{min-height:44px}}
+
+.ct3-board .ct3-manager-inbox{margin-top:10px;padding-top:10px;border-top:1px solid var(--ct-line)}.ct3-board .ct3-manager-inbox .ct3-metrics{grid-template-columns:repeat(2,minmax(0,1fr));margin:8px 0}.ct3-board .ct3-manager-inbox p{font-size:10px;line-height:1.75;color:#b1c7d8;margin:5px 0}.ct3-board .ct3-records .ct3-action{width:100%;margin-top:6px;min-height:44px}
 </style></head><body><div id="app"><main class="auth-shell pch-boot-center" data-pch-boot-placeholder><section class="auth-card" style="text-align:center" dir="rtl"><h2>Project Controls Hub</h2><p>در حال راه‌اندازی برنامه…</p></section></main></div><div id="modals"></div><div id="toasts" class="toasts" role="status" aria-live="polite"></div><div id="date-popup" class="datecal-popup"></div><script>
 // Minimal recovery UI independent of Firebase imports and app.js parsing.
 setTimeout(function(){
@@ -955,4 +957,4 @@ setTimeout(function(){
   if(!root||!root.querySelector('[data-pch-boot-placeholder]'))return;
   root.innerHTML='<main class="auth-shell pch-boot-center" dir="rtl"><section class="auth-card" style="text-align:center"><h2>برنامه بارگذاری نشد</h2><p>اتصال اینترنت یا دریافت فایل‌های برنامه را بررسی کن. اطلاعات حساب و وظایف پاک نشده‌اند.</p><button class="btn primary" onclick="window.location.reload()">بارگذاری مجدد</button></section></main>';
 },15000);
-</script><script type="module" src="./app.js?v=pch-v26.7.3-tower-radar-font-rc1"></script></body></html>
+</script><script type="module" src="./app.js?v=pch-v26.7.3-tower-radar-font-rc2"></script></body></html>
