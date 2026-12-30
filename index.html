@@ -995,6 +995,21 @@ html[data-theme="dark"] .check-grid label,html[data-theme="dark"] .pch-report-pe
 @media(max-width:340px){.ct3-board .ct3-view-grid,.ct3-board.ct-display .ct3-view-grid{grid-template-columns:minmax(0,1fr) 105px}.ct3-board .ct3-building,.ct3-board.ct-display .ct3-building{--w:76px;--d:49px}.ct3-board .ct3-brand h1{font-size:20px}.ct3-board .ct3-level b{font-size:9.5px}}
 @media(prefers-reduced-motion:reduce){.ct3-board *{animation:none!important;transition:none!important}}
 
+
+/* Scoped spring feedback and state morph; no extra data requests, no animation on load. */
+@media (prefers-reduced-motion:no-preference){
+ .btn:not(:disabled), .pch-inbox-tab, .ct3-priority-tabs button, .ct3-level, .nav-item {transition:transform 180ms cubic-bezier(.22,1.35,.36,1), background-color 200ms ease, border-color 200ms ease, border-radius 220ms cubic-bezier(.2,.8,.2,1), box-shadow 200ms ease;}
+ .btn:not(:disabled):active,.pch-inbox-tab:active,.ct3-priority-tabs button:active,.ct3-level:active,.nav-item:active{transform:scale(.97)}
+ .pch-inbox-tab.selected,.ct3-priority-tabs button.active{border-radius:11px}
+ .v23-history>summary,.ct3-insight>summary{transition:background-color 220ms ease,border-radius 220ms cubic-bezier(.22,1,.36,1),color 200ms ease;}
+ .v23-history[open]>summary,.ct3-insight[open]>summary{border-radius:8px 8px 0 0;background-color:rgba(60,125,155,.085);}
+ .v23-history[open] [data-task-history],.ct3-insight[open] .ct3-person-trend {animation:pch-security-reveal 220ms cubic-bezier(.2,.8,.2,1) both;}
+ @keyframes pch-security-reveal{from{opacity:.72;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
+}
+@media (prefers-reduced-motion:reduce){
+ .btn,.pch-inbox-tab,.ct3-priority-tabs button,.ct3-level,.nav-item,.v23-history>summary,.ct3-insight>summary,.v23-history [data-task-history],.ct3-insight .ct3-person-trend{transition:none!important;animation:none!important;transform:none!important;}
+}
+
 </style></head><body><div id="app"><main class="auth-shell pch-boot-center" data-pch-boot-placeholder><section class="auth-card" style="text-align:center" dir="rtl"><h2>Project Controls Hub</h2><p>در حال راه‌اندازی برنامه…</p></section></main></div><div id="modals"></div><div id="toasts" class="toasts" role="status" aria-live="polite"></div><div id="date-popup" class="datecal-popup"></div><script>
 // Minimal recovery UI independent of Firebase imports and app.js parsing.
 setTimeout(function(){
@@ -1002,4 +1017,4 @@ setTimeout(function(){
   if(!root||!root.querySelector('[data-pch-boot-placeholder]'))return;
   root.innerHTML='<main class="auth-shell pch-boot-center" dir="rtl"><section class="auth-card" style="text-align:center"><h2>برنامه بارگذاری نشد</h2><p>اتصال اینترنت یا دریافت فایل‌های برنامه را بررسی کن. اطلاعات حساب و وظایف پاک نشده‌اند.</p><button class="btn primary" onclick="window.location.reload()">بارگذاری مجدد</button></section></main>';
 },15000);
-</script><script type="module" src="./app.js?v=pch-v26.7.5-premium-tower-rc1"></script></body></html>
+</script><script type="module" src="./app.js?v=pch-v26.7.6-security-rc1"></script></body></html>
