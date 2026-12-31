@@ -7,7 +7,7 @@ const firebaseApp=initializeApp(firebaseConfig),auth=getAuth(firebaseApp),db=get
 const copy=x=>JSON.parse(JSON.stringify(x));
 const APP={user:null,profile:null,adminAccess:null,request:null,role:null,approved:false,loading:true,loadingWorkspace:false,authMode:'login',authError:'',syncError:'',status:'loading',readOnlyPreview:false,subscriptions:[],sources:{},remotePaths:{},expectedReads:0,readyReads:0,readyReadSet:new Set(),sourceServerReady:new Set(),readsReady:false,generationStarted:false,authVersion:0,workspaceVersion:0,pendingWrites:0};
 const KEY='pch-vosough-clean-workspace-v4';
-const PCH_RELEASE='v26.7.8-tower-alert';
+const PCH_RELEASE='v26.7.9-tower-admin';
 const PCH_PUSH_STAGE_ENABLED=true; // Fails closed. Do not enable without the reviewed sender and verified Rules.
 const PCH_PUSH_WEB_KEY='BEjI2PHhBKDz1Meq8EtQ2iK0sUyApq4f0yOJqTUyH5R6D63VRpvfsvapuPW_mkTPsqRsD3bAAfpoNo09bAv4hnE'; // The public deployment key only.
 const PCH_MEMBERSHIP_REVIEWER_UID='qoKsA7KK8tWFQHSHu0cex4fJts82';
@@ -715,7 +715,7 @@ function refreshFromFirestore(){
  });
 }
 document.addEventListener('focusout',()=>{if(liveViewRefreshPending&&!U.modal){requestAnimationFrame(()=>{if(liveViewRefreshPending&&!U.modal)refreshFromFirestore()})}});
-function clearSubscriptions(){if(!CT3_DEMO)ct3CloudStop();stopHistoryViews();openHistory.clear();stopBellHistoryFeeds();stopCommentFeeds();APP.workspaceVersion++;lastDailyStatusFailure=null;supervisorReviewUnsubs.length=0;reviewerTeamNames.clear();reviewerNamePending.clear();if(presenceTimer){clearInterval(presenceTimer);presenceTimer=null}if(presenceRetryTimer){clearTimeout(presenceRetryTimer);presenceRetryTimer=null}presenceWritePending=false;presenceErrorNotified='';presenceErrorCode='';for(const stop of APP.subscriptions){try{stop()}catch{}}APP.workspaceReadError=false;APP.reviewWarnings=[];APP.historyStates={};APP.subscriptions=[];APP.sources={};APP.remotePaths={};APP.expectedReads=0;APP.readyReads=0;APP.readyReadSet=new Set();APP.sourceServerReady=new Set();APP.readsReady=false;APP.generationStarted=false;D=blank();remoteD=blank()}
+function clearSubscriptions(){if(!CT3_DEMO)ct3CloudStop();stopHistoryViews();openHistory.clear();stopBellHistoryFeeds();stopCommentFeeds();APP.workspaceVersion++;ct3AdminDirectory=null;teamManagerDirectory=[];lastDailyStatusFailure=null;supervisorReviewUnsubs.length=0;reviewerTeamNames.clear();reviewerNamePending.clear();if(presenceTimer){clearInterval(presenceTimer);presenceTimer=null}if(presenceRetryTimer){clearTimeout(presenceRetryTimer);presenceRetryTimer=null}presenceWritePending=false;presenceErrorNotified='';presenceErrorCode='';for(const stop of APP.subscriptions){try{stop()}catch{}}APP.workspaceReadError=false;APP.reviewWarnings=[];APP.historyStates={};APP.subscriptions=[];APP.sources={};APP.remotePaths={};APP.expectedReads=0;APP.readyReads=0;APP.readyReadSet=new Set();APP.sourceServerReady=new Set();APP.readsReady=false;APP.generationStarted=false;D=blank();remoteD=blank()}
 const supervisorReviewUnsubs=[];
 function setupSupervisorReviewListeners(pid,snapshot){
  const uid=APP.user.uid;
@@ -1142,7 +1142,10 @@ function ct3PersonFloor(person,kind,module){const all=module.tasks,uid=person?.i
  const isFixed=kind==='manager'||kind==='owner',name=kind==='manager'?'مهندس وثوق':kind==='owner'?'آرش لواسانی':person?.name||'کاربر در دسترس نیست';
  const scope=kind==='manager'?(ownFixed?'کارهای شخصی و ارجاعی + صف بررسی مدیر':'کارهای تیمی و صف بررسی مدیر؛ خصوصی پنهان است'):isFixed&&!ownFixed?'فقط اطلاعات تیمی مجاز؛ کارهای خصوصی پنهان است':isFixed?'وظایف مرتبط با همین حساب و کارهای خصوصی خودم':'وظایف تیمی ارجاع‌شده به این کاربر';
  return {name,en:kind==='manager'?'PROJECT CONTROLS MANAGER':kind==='owner'?'SYSTEM OWNER':'TEAM MEMBER',hint:isFixed?(kind==='manager'?'مدیر کنترل پروژه':'مالک سیستم'):(person?.role||'کاربر'),unit:inbox?'مورد':'وظیفه',rows:inbox?inbox.rows:tasks.map(t=>({...ct3TaskRow(t),warn:dueLate(t)||t.status==='blocked'})),nav:'tasks',metrics:[['کارهای باز',open.length],['عقب‌افتاده',late.length],['خاتمه‌یافته',done.length],['نزدیک سررسید',soon.length],['منتظر بررسی (از خاتمه‌یافته)',pending.length]],chart:ct3Statuses(tasks.filter(t=>!managerTask(t))).concat(privateRows.length?[{label:'کارهای خصوصی خودم',n:privateRows.length}]:[]),chartTitle:'ترکیب وظایف قابل مشاهده',context:scope,alert:identityReady&&(late.length>0||decisionCount>0),radarLate:late.length,radarDecisions:decisionCount,personTrend:{trend,unknown,known:validDates.length,pending:pending.length,identityReady},personUid:uid,fixed:isFixed,type:'person',managerInbox:inbox,taskCounts:{open:open.length,closed:done.length,pending:pending.length}};}
-function ct3FixedIdentity(kind){const email=kind==='manager'?MANAGER_EMAIL:OWNER_EMAIL,own=kind==='manager'?APP.role==='projectControlsManager':isSystemOwner();if(own)return {id:APP.user.uid};const u=D.users.find(x=>String(x.email||'').toLowerCase()===email);return u?{id:u.id}:null;}
+function ct3FixedIdentity(kind){const email=kind==='manager'?MANAGER_EMAIL:OWNER_EMAIL,role=kind==='manager'?'projectControlsManager':'systemOwner',own=APP.role===role;if(own&&APP.user?.uid)return {id:APP.user.uid};
+ // Administrators live in adminAccess, not necessarily in users. Reuse the existing server-confirmed directory.
+ const matches=(ct3AdminDirectory||[]).filter(a=>a.active===true&&a.role===role&&String(a.email||'').toLowerCase()===email&&a.id&&a.uid===a.id);
+ return matches.length===1?{id:matches[0].id}:null;}
 function ct3AllModules(mm){const moduleMap=Object.fromEntries(mm.floors.map(f=>[f.key,{...f,type:'module',moduleKey:f.key}]));
  const active=ct3People();moduleMap.users={type:'module',moduleKey:'users',name:'کاربران و دسترسی‌ها',en:'USER DIRECTORY',hint:'فهرست کارکنان فعال؛ فقط مشاهده',unit:'کاربر',rows:active.map(u=>({kind:'membership',id:u.id,title:u.name,meta:u.role,detail:'کاربر فعال'})),nav:'users',metrics:[['کارکنان فعال',active.length],['درخواست عضویت',D.requests.filter(r=>!r.status||r.status==='pending').length],['پروژه‌ها',mm.projects]],chart:ct3Group(active,u=>u.role,k=>k),chartTitle:'تفکیک سمت کاربران',context:'تخصیص طبقه، مجوز کاربر را تغییر نمی‌دهد'};
  moduleMap.reports={type:'module',moduleKey:'reports',name:'گزارش‌گیری',en:'REPORTING',hint:'دسترسی به گزارش‌های مجاز پنل',unit:'وظیفه',rows:mm.tasks.slice(0).map(ct3TaskRow),nav:'reports',metrics:[['تأییدشده',mm.approved],['در حال انجام',mm.doing.length],['عقب‌افتاده',mm.late.length]],chart:ct3TaskGroups(mm.tasks),chartTitle:'توزیع وظایف پروژه‌ها',context:'تفکیک وظایف تیم؛ نه پیشرفت فیزیکی'};
@@ -1659,14 +1662,17 @@ function memberCard(u){const uid=esc(u.id),expanded=U.teamExpanded===u.id,archiv
  ${protectedManager&&isSystemOwner()&&u.id!==APP.user?.uid?B(icon('lock',14)+' ارسال لینک بازیابی رمز','member-reset-password','sm',`data-id="${uid}"`):''}
  ${protectedManager&&isSystemOwner()?(u.active?B(icon('pause',14)+' لغو دسترسی','revoke-user','sm danger',`data-id="${uid}"`):B(icon('play',14)+' فعال‌سازی مجدد','restore-user','sm primary',`data-id="${uid}"`)):''}
  </div><p class="hint">${protectedManager?'حساب مدیر کنترل پروژه؛ حذف کامل از این بخش مجاز نیست.':'حساب مالک سیستم؛ حذف و لغو دسترسی مجاز نیست.'}</p>`:`<div class="team-member-actions">${!archived?B(icon('edit',14)+' ویرایش','edit-user','sm',`data-id="${uid}"`):''}${!archived?B(icon('lock',14)+' ارسال لینک بازیابی رمز','member-reset-password','sm',`data-id="${uid}"`):''}${archived?B(icon('trash',14)+' حذف از فهرست','purge-removed-user','sm danger',`data-id="${uid}"`)+ '<span class="hint">سوابق فعالیت‌ها حفظ می‌شوند.</span>':u.active?B(icon('pause',14)+' لغو دسترسی','revoke-user','sm',`data-id="${uid}"`):B(icon('play',14)+' فعال‌سازی','restore-user','sm primary',`data-id="${uid}"`)}${!archived?B(icon('trash',14)+' حذف کامل از اپ','remove-user','sm danger',`data-id="${uid}"`):''}</div>`}</div>`:''}</article>`}
-let teamPresence={},teamManagerDirectory=[],presenceTimer=null,presenceSubscribed=false;
+let teamPresence={},teamManagerDirectory=[],ct3AdminDirectory=null,presenceTimer=null,presenceSubscribed=false;
 function setupManagerDirectory(){
  if(!isAdmin())return;
- const unsubscribe=onSnapshot(collection(db,'adminAccess'),snap=>{
-   teamManagerDirectory=snap.docs.map(d=>({...d.data(),id:d.id}))
-    .filter(a=>a.role==='projectControlsManager'&&String(a.email||'').toLowerCase()===MANAGER_EMAIL);
-   if(U.page==='users'&&!U.preview)refreshFromFirestore();
- },err=>console.warn('Manager directory listener unavailable',err?.code||err));
+ const workspace=APP.workspaceVersion;
+ const unsubscribe=onSnapshot(collection(db,'adminAccess'),{includeMetadataChanges:true},snap=>{
+   if(workspace!==APP.workspaceVersion||!isAdmin())return;
+   const entries=snap.docs.map(d=>({...d.data(),id:d.id}));
+   teamManagerDirectory=entries.filter(a=>a.role==='projectControlsManager'&&String(a.email||'').toLowerCase()===MANAGER_EMAIL);
+   if(snap.metadata?.fromCache===false&&!snap.metadata.hasPendingWrites)ct3AdminDirectory=entries;
+   if(['users','tower'].includes(U.page)&&!U.preview)refreshFromFirestore();
+ },err=>{if(workspace!==APP.workspaceVersion)return;ct3AdminDirectory=null;if(U.page==='tower'&&!U.preview)refreshFromFirestore();console.warn('Manager directory listener unavailable',err?.code||err)});
  APP.subscriptions.push(unsubscribe);
 }
 function directoryMembers(){
