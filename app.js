@@ -7,7 +7,7 @@ const firebaseApp=initializeApp(firebaseConfig),auth=getAuth(firebaseApp),db=get
 const copy=x=>JSON.parse(JSON.stringify(x));
 const APP={user:null,profile:null,adminAccess:null,request:null,role:null,approved:false,loading:true,loadingWorkspace:false,authMode:'login',authError:'',syncError:'',status:'loading',readOnlyPreview:false,subscriptions:[],sources:{},remotePaths:{},expectedReads:0,readyReads:0,readyReadSet:new Set(),sourceServerReady:new Set(),readsReady:false,generationStarted:false,authVersion:0,workspaceVersion:0,pendingWrites:0};
 const KEY='pch-vosough-clean-workspace-v4';
-const PCH_RELEASE='v26.8.0-dashboard-rc2';
+const PCH_RELEASE='v26.8.1-calendar-rc1';
 const PCH_PUSH_STAGE_ENABLED=true; // Fails closed. Do not enable without the reviewed sender and verified Rules.
 const PCH_PUSH_WEB_KEY='BEjI2PHhBKDz1Meq8EtQ2iK0sUyApq4f0yOJqTUyH5R6D63VRpvfsvapuPW_mkTPsqRsD3bAAfpoNo09bAv4hnE'; // The public deployment key only.
 const PCH_MEMBERSHIP_REVIEWER_UID='qoKsA7KK8tWFQHSHu0cex4fJts82';
@@ -1318,12 +1318,31 @@ function dashboardOverdueGroup(group){
 }
 // V26.8.0: dashboard projection only. Never subscribe, write or persist here.
 let pdState={};
+// Calendar-only forecast from visible approved schedules; never materialize or persist instances.
+function pdCalendarForecast(admin,sup,scope,project,today,ready){
+ if(!ready)return [];
+ const uid=APP.user.uid,teamProjects=sup&&scope==='team'?new Set(supervisorProjects()):null;
+ const end=addDays(today,6),seen=new Set(D.tasks.filter(t=>t.seriesId&&t.occurrenceKey).map(t=>JSON.stringify([t.seriesId,t.occurrenceKey]))),out=[];
+ for(const r of visibleRecurrences()){
+  if(r.state!=='active'||managerRecurring(r)||deleting('series',r.id)||deletedHere('series',r.id)||!validScheduleDay(r.start)||project!=='all'&&r.projectId!==project)continue;
+  if(!admin&&(teamProjects?!(r.assignee!==uid&&teamProjects.has(r.projectId)):!(r.assignee===uid||(!sup&&r.createdBy===uid))))continue;
+  for(let i=0;i<7;i++){
+   const nominal=addDays(today,i),key=JSON.stringify([r.id,nominal]),instanceId='occ_'+r.id+'_'+nominal;
+   if(nominal<r.start||r.end&&nominal>r.end||(r.excluded||[]).includes(nominal)||seen.has(key)||deleting('task',instanceId)||deletedHere('task',instanceId)||!rShould(r,nominal))continue;
+   const due=taskDeadline({due:nominal,projectId:r.projectId}),start=occurrenceStart(r,nominal);
+   if(!validScheduleDay(due)||due<today||due>end||!start||start>nominal)continue;
+   seen.add(key);out.push({pdPlanned:true,id:instanceId,seriesId:r.id,occurrenceKey:nominal,due,plannedStart:start,title:r.title,projectId:r.projectId||'',assignee:r.assignee,recurrence:r});
+  }
+ }
+ return out;
+}
 function pdModel(){
  const admin=isAdmin()&&!U.preview,sup=isStaffSupervisor(),uid=APP.user.uid,today=isoToday(),month=jyMonth(today);
  const identity=JSON.stringify([APP.workspaceVersion,uid,APP.role,U.preview,!!APP.readOnlyPreview,admin,sup,today]);
  if(pdState.identity!==identity)pdState={identity,project:'all',day:0,scope:'own',tab:admin?'late':sup?'queue':'returned',search:''};
  const s=pdState, own=admin?teamTasks():sup?ownOperationalTasks():actorTasks(),staff=sup?subordinateTasks():[],rec=admin?[]:visibleRecurrences().filter(r=>(r.assignee===uid||(!sup&&r.createdBy===uid))&&!managerRecurring(r)),q=admin||sup?reviewQueue():[],rq=admin||sup?recurrenceReviewQueue():[];
- const ids=[...new Set([...own,...staff,...rec,...q,...rq].map(t=>t.projectId).filter(Boolean))].sort((a,b)=>projectName(a).localeCompare(projectName(b),'fa'));
+ const calendarProjects=visibleRecurrences().filter(r=>r.state==='active'&&!managerRecurring(r)&&(admin||r.assignee===uid||(sup?supervisorProjects().includes(r.projectId):r.createdBy===uid)));
+ const ids=[...new Set([...own,...staff,...rec,...q,...rq,...calendarProjects].map(t=>t.projectId).filter(Boolean))].sort((a,b)=>projectName(a).localeCompare(projectName(b),'fa'));
  const match=t=>s.project==='all'||t.projectId===s.project;
  const visible=t=>match(t)&&!deleting('task',t.id)&&!deletedHere('task',t.id);
  const all=own.filter(visible),team=staff.filter(visible),active=all.filter(t=>t.status!=='done'),teamactive=team.filter(t=>t.status!=='done'),queue=q.filter(visible).sort(oldestReviewFirst),recqueue=rq.filter(match),series=new Set([...rec,...rq]),near=t=>{const d=managementDueDate(taskDeadline(t));return d&&d>=today&&projectElapsedDays(t,today,d)<=2};
@@ -1337,16 +1356,17 @@ function pdModel(){
  lists.monthsubmitted=all.filter(t=>{if(t.status!=='done')return false;const d=managementDeliveryDate(t);return d&&d<=today&&jyMonth(d)===month});
  lists.monthapproved=lists.monthsubmitted.filter(isReviewApproved);
  const gauge=admin?managementGaugeRows(all,today):[];lists.due=gauge.map(x=>x.task);lists.delivery=gauge.filter(x=>x.category==='ontime').map(x=>x.task);
- const calendar=sup&&s.scope==='team'?teamactive:active;
- for(let i=0;i<7;i++){const day=addDays(today,i);lists['day'+i]=calendar.filter(t=>taskDeadline(t)===day);names['day'+i]='سررسید '+jstr(day)}
+ const ready=!APP.loadingWorkspace&&!APP.workspaceReadError&&ct3TaskFeedReady()&&(!APP.expectedReads||APP.sourceServerReady.size>=APP.expectedReads);
+ const calendar=sup&&s.scope==='team'?teamactive:active,forecast=pdCalendarForecast(admin,sup,s.scope,s.project,today,ready);
+ for(let i=0;i<7;i++){const day=addDays(today,i);lists['day'+i]=[...calendar.filter(t=>taskDeadline(t)===day),...forecast.filter(t=>t.due===day)];names['day'+i]='سررسید '+jstr(day)}
  const grouped=(rows,field,prefix,label)=>{const groups=new Map();for(const t of rows){const id=t[field]||'';if(!groups.has(id))groups.set(id,[]);groups.get(id).push(t)}
  return [...groups].map(([id,items])=>{const k=prefix+id;lists[k]=items;names[k]='کارهای باز '+label(id);return {id,k,label:label(id),n:items.length,late:items.filter(dueLate).length,near:items.filter(near).length}})};
  const people=grouped(work,'assignee','person:',actorName).sort((a,b)=>b.n-a.n),projects=grouped(active,'projectId','project:',projectName).sort((a,b)=>b.late-a.late||b.n-a.n);
- const ready=!APP.loadingWorkspace&&!APP.workspaceReadError&&ct3TaskFeedReady()&&(!APP.expectedReads||APP.sourceServerReady.size>=APP.expectedReads);
- return {admin,sup,identity,ids,s,all,lists,names,ready,series,people,projects,today,month,work,count:k=>!ready&&!lists[k].length?'—':num(lists[k].length)};
+ return {admin,sup,identity,ids,s,all,lists,names,ready,series,people,projects,today,month,work,forecast,count:k=>!ready&&!lists[k].length?'—':num(lists[k].length)};
 }
 function pdButton(k,label,cls='small-btn'){return '<button type="button" class="'+cls+'" data-pd-list="'+esc(k)+'">'+label+'</button>'}
 function pdRow(m,t){
+ if(t.pdPlanned)return '<button type="button" class="task-row blue" data-pd-planned="'+esc(t.id)+'"><span class="task-icon">'+icon('calendar',17)+'</span><span class="task-info"><b>'+esc(t.title)+'</b><small>'+esc(projectName(t.projectId)+' · '+(m.admin||m.sup?actorName(t.assignee)+' · ':'')+'نوبت '+jstr(t.occurrenceKey))+'</small></span><span class="task-meta">برنامه‌ریزی‌شده ‹</span></button>';
  const series=m.series.has(t),progress=series?null:taskProgress(t),late=!series&&dueLate(t),deadline=!series&&managementDueDate(taskDeadline(t)),pending=!series&&isReviewPending(t),returned=!series&&t.reviewState==='returned'&&t.status!=='done';
  const [color,ic,label]=series?['blue','refresh',({active:'فعال',pending:'منتظر تأیید',paused:'متوقف',rejected:'رد شده'})[t.state]||'تعهد']:pending?['violet','file','منتظر بررسی']:t.status==='done'?['green','check',isReviewApproved(t)?'تأییدشده':'خاتمه‌یافته']:late?['red','alert',num(taskDelayDays(t,m.today))+' روز تأخیر']:t.status==='blocked'?['red','alert','متوقف']:deadline===m.today?['amber','clock','امروز']:['blue','tasks',deadline?jstr(deadline):'بدون موعد'];
  const meta=[projectName(t.projectId),m.admin||m.sup?actorName(t.assignee):'',series?'تعهد دوره‌ای':t.seriesId?'دوره‌ای':'موردی',returned?'برگشتی برای اصلاح':'',late&&t.status==='blocked'?'متوقف':''].filter(Boolean).join(' · ');
@@ -1367,7 +1387,7 @@ function pdHome(){
  const tab=tabs.includes(s.tab)?s.tab:tabs[0];
  const priorities=pdPanel('tasks',admin?'اولویت‌های پیگیری':sup?'صف اقدام با من':'اولویت‌های کاری من','<div class="tabs">'+tabs.map(k=>`<button type="button" class="tab ${k===tab?'active':''}" aria-pressed="${k===tab}" data-pd-tab="${k}">${tabNames[k]} <b>${c(k)}</b></button>`).join('')+'</div>'+pdRows(m,tab),pdButton(sup?'actions':'active',sup?'همه تصمیم‌ها ‹':'همه کارهای باز ‹'));
  const days=Array.from({length:7},(_,i)=>addDays(today,i)),total=days.reduce((a,d,i)=>a+l['day'+i].length,0),dayKey='day'+s.day;
- const week=pdPanel('calendar','سررسید هفت روز آینده','<div class="week-grid">'+days.map((d,i)=>`<button type="button" data-pd-day="${i}" aria-pressed="${s.day===i}" class="day ${i===s.day?'active':''} ${l['day'+i].length?'has':''}"><span>${DW[wd(d)]}</span><span class="day-num">${num(jparts(d).d)}</span><span class="day-count">${c('day'+i)}</span></button>`).join('')+`</div><div class="week-summary"><span>${s.day===0?'امروز · ':''}${jstr(days[s.day])}</span><small>${c(dayKey)} کار باز در موعد</small></div>`+pdRows(m,dayKey,3),sup?'<div class="scope-pills">'+['own','team'].map(k=>`<button type="button" class="tab ${k===s.scope?'active':''}" data-pd-scope="${k}">${k==='team'?'نیروها':'خودم'}</button>`).join('')+'</div>':'<small>'+(m.ready||total?num(total):'—')+' موعد</small>');
+ const week=pdPanel('calendar','سررسید هفت روز آینده','<div class="week-grid">'+days.map((d,i)=>`<button type="button" data-pd-day="${i}" aria-pressed="${s.day===i}" class="day ${i===s.day?'active':''} ${l['day'+i].length?'has':''}"><span>${DW[wd(d)]}</span><span class="day-num">${num(jparts(d).d)}</span><span class="day-count">${c('day'+i)}</span></button>`).join('')+`</div><div class="week-summary"><span>${s.day===0?'امروز · ':''}${jstr(days[s.day])}</span><small>${c(dayKey)} موعد${l[dayKey].some(t=>t.pdPlanned)?' · '+num(l[dayKey].filter(t=>t.pdPlanned).length)+' برنامه‌ریزی‌شده':''}</small></div>`+pdRows(m,dayKey,3),sup?'<div class="scope-pills">'+['own','team'].map(k=>`<button type="button" class="tab ${k===s.scope?'active':''}" data-pd-scope="${k}">${k==='team'?'نیروها':'خودم'}</button>`).join('')+'</div>':'<small>'+(m.ready||total?num(total):'—')+' موعد</small>');
  const bars=(groups,project=false)=>{const max=Math.max(1,...groups.map(g=>g.n));return (groups.map(g=>{
  const a=project?all.filter(t=>(t.projectId||'')===g.id):[],near=project?g.near:0;
  const name=project?`<span class="name"><b>${esc(g.label)}</b><small>${num(g.n)} باز · ${num(pct(a.filter(isReviewApproved).length,a.length))}٪ تأییدشده</small></span>`:`<span class="person"><span class="avatar">${esc(String(g.label||'').slice(0,1))}</span><b>${esc(g.label)}</b></span>`;
@@ -1414,6 +1434,12 @@ document.addEventListener('click',e=>{
  else if(d.pdScope){pdState.scope=d.pdScope;render()}
  else if(d.pdDay!==undefined){pdState.day=Number(d.pdDay);render()}
  else if(d.pdList){pdState.search='';pdState.listIdentity=pdState.identity;pushModal('pdList',d.pdList)}
+ else if(d.pdPlanned){
+ const t=pdModel().forecast.find(r=>r.id===d.pdPlanned);if(!t)return;
+ pdState.back=U.modal==='pdList'?U.edit:null;
+ pushModal('pdForecast',t.id);
+ if(pdState.back)document.querySelector('#modals .modal-top')?.insertAdjacentHTML('beforeend','<button type="button" class="btn sm" data-pd-back>بازگشت به فهرست</button>');
+ }
  else if(d.pdTask||d.pdSeries){
  const r=d.pdSeries&&[...pdModel().series].find(r=>r.id===d.pdSeries),t=d.pdTask&&D.tasks.find(t=>t.id===d.pdTask);
  if(!r&&!(t&&canSeeTask(t)))return;
@@ -1423,6 +1449,11 @@ document.addEventListener('click',e=>{
  }
 });
 document.addEventListener('click',e=>{if(e.target.closest('[data-pd-back]')&&pdState.back){pushModal('pdList',pdState.back);const input=document.querySelector('.pd-search');if(input)pdFilter(input)}});
+function pdForecastModal(){
+ if(!APP.approved||!APP.user)return '';
+ const t=pdModel().forecast.find(r=>r.id===U.edit);if(!t)return '';
+ return frame('نوبت برنامه‌ریزی‌شده','<div class="modal-body"><b>'+esc(t.title)+'</b><p>'+esc(projectName(t.projectId)+' · '+actorName(t.assignee))+'</p><p>تاریخ نوبت: '+esc(jstr(t.occurrenceKey))+' · سررسید: '+esc(jstr(t.due))+'</p><p class="hint">'+esc(recurrenceLabel(t.recurrence))+'</p><div class="notice">این نوبت هنوز به‌عنوان وظیفه ثبت نشده است؛ طبق برنامه در زمان مقرر ایجاد می‌شود.</div></div>');
+}
 function pdRecModal(){const r=[...pdModel().series].find(x=>x.id===U.edit);return r?frame('جزئیات تعهد',`<div class="modal-body">${recurCard(r)}</div>`):''}
 
 function donut(cs,total){const parts=[['done','#15a98c'],['doing','#3973e6'],['review','#ecac43'],['blocked','#e96675'],['todo','#afbac9']];let accum=0,segments=[];for(const [key,c] of parts){const x=total?cs[key]/total*100:0;if(x){segments.push(`${c} ${accum}% ${accum+x}%`);accum+=x}}return `<div class="status-summary"><div class="donut" style="background:${total?`conic-gradient(${segments.join(',')})`:'#e9eef5'}"><div class="donut-core"><strong>${num(total)}</strong><span>فعالیت</span></div></div><div class="legend-stack">${parts.map(([k,c])=>`<div><span style="background:${c}" class="legend-swatch"></span>${statuses[k]} <b>${num(cs[k])}</b></div>`).join('')}</div></div>`}
@@ -2168,7 +2199,7 @@ async function saveOwnPassword(form){
  }catch(e){const messages={'auth/wrong-password':'رمز عبور فعلی اشتباه است.','auth/invalid-credential':'رمز عبور فعلی اشتباه است یا این حساب هنوز رمز ایمیلی ندارد.','auth/invalid-login-credentials':'رمز عبور فعلی اشتباه است.','auth/user-mismatch':'حساب کاربری تغییر کرده است.','auth/requires-recent-login':'برای تغییر رمز دوباره وارد حساب شوید.','auth/password-does-not-meet-requirements':'رمز جدید با شرایط امنیتی Firebase مطابقت ندارد.'};return error(messages[e?.code]||authMessage(e));}
  finally{passwordChanging=false;if(form.isConnected){form.elements.currentPassword.value='';if(submit){submit.disabled=false;submit.textContent='تغییر رمز عبور';}}}
 }
-function renderModal(){$('#modals').dataset.modalKey=U.modal+'|'+U.edit;if(U.modal==='changePassword'&&canChangeOwnPassword(U.edit)&&auth.currentUser?.uid===U.edit&&document.querySelector('#form-change-password'))return;if(!U.modal){$('#modals').innerHTML='';if(commentLiveStarted){syncCommentFeeds();observeCommentReads();syncHistoryViews()};return}const fn={pdList:pdModal,pdRec:pdRecModal,managementChart:managementChartModal,commentInbox:commentInboxModal,syncConflict:taskConflictModal,taskText:taskTextModal,taskProgress:progressModal,approveRecurrence:()=>recurrenceReviewModal(false),rejectRecurrence:()=>recurrenceReviewModal(true),changePassword:changePasswordModal,ownerScope:ownerScopeModal,managerName:managerNameModal,task:taskModal,deleteChoice:deleteChoiceModal,project:projectModal,request:requestModal,user:userModal,recurring:recurringModal,details:taskDetailsModal,grade:gradeModal,returnTask:returnTaskModal,monthlyBehavior:monthlyBehaviorModal,person:personModal,reportPreview:reportPreviewModal}[U.modal];$('#modals').innerHTML=fn?fn():'';if(U.modal==='recurring')syncRecurringFields();if(U.modal==='task')syncTaskSchedulePreview();syncManagerAssignmentFields();if(commentLiveStarted){syncCommentFeeds();observeCommentReads();syncHistoryViews()}}
+function renderModal(){$('#modals').dataset.modalKey=U.modal+'|'+U.edit;if(U.modal==='changePassword'&&canChangeOwnPassword(U.edit)&&auth.currentUser?.uid===U.edit&&document.querySelector('#form-change-password'))return;if(!U.modal){$('#modals').innerHTML='';if(commentLiveStarted){syncCommentFeeds();observeCommentReads();syncHistoryViews()};return}const fn={pdList:pdModal,pdRec:pdRecModal,pdForecast:pdForecastModal,managementChart:managementChartModal,commentInbox:commentInboxModal,syncConflict:taskConflictModal,taskText:taskTextModal,taskProgress:progressModal,approveRecurrence:()=>recurrenceReviewModal(false),rejectRecurrence:()=>recurrenceReviewModal(true),changePassword:changePasswordModal,ownerScope:ownerScopeModal,managerName:managerNameModal,task:taskModal,deleteChoice:deleteChoiceModal,project:projectModal,request:requestModal,user:userModal,recurring:recurringModal,details:taskDetailsModal,grade:gradeModal,returnTask:returnTaskModal,monthlyBehavior:monthlyBehaviorModal,person:personModal,reportPreview:reportPreviewModal}[U.modal];$('#modals').innerHTML=fn?fn():'';if(U.modal==='recurring')syncRecurringFields();if(U.modal==='task')syncTaskSchedulePreview();syncManagerAssignmentFields();if(commentLiveStarted){syncCommentFeeds();observeCommentReads();syncHistoryViews()}}
 function syncManagerAssignmentFields(){const f=$('#form-task')||$('#form-recurring');if(!f||!isAdmin())return;const self=f.elements.assignee?.value===MANAGER_ID;f.querySelectorAll('[data-staff-weight]').forEach(box=>{box.hidden=self;box.querySelectorAll('input,select').forEach(el=>el.disabled=self)})}
 function isProjectWorkingDay(r,iso){const project=proj(r.projectId);const off=Array.isArray(project?.workOffDays)?project.workOffDays:[6];return !off.includes(wd(iso))&&!(project?.holidays||[]).includes(iso)}
 function intervalAnchor(r){return r.scheduleAnchor||r.start}
