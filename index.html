@@ -1291,6 +1291,30 @@ html[data-theme="dark"] .pchD{color-scheme:dark;--bg:#16181c;--paper:#20252c;--i
 @media(max-width:800px){.pchD .grid{grid-template-columns:minmax(0,1fr)}.pchD .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.pchD .page-head{flex-wrap:wrap}.pchD .select-wrap{width:100%}.pchD .select-wrap select{flex:1;min-width:0;max-width:100%}.pchD .hero-total{min-width:0}.pchD .hero-links{gap:4px}.pchD .hero-link{margin-top:5px}.pchD .hero h2{font-size:16px}.pchD .panel{padding:12px}.pchD .task-meta{white-space:normal;text-align:left;max-width:80px}.pchD .status-legend button{font-size:10px}.pchD .day>span{line-height:1.6}}
 @media(max-width:380px){.pchD .donut-layout,.pchD .delivery{flex-wrap:wrap;justify-content:center}.pchD .day>span:first-child{font-size:8px!important}.pchD .panel{padding:9px}.pchD .week-grid{gap:2px}.pchD .day{padding-inline:0}.pchD .hero{padding:12px}.pchD .task-icon{display:none}.pchD .task-info small{font-size:10px}}
 @media(prefers-reduced-motion:reduce){.pchD *{transition:none!important;animation:none!important}}
+</style><style>.ux-rail,.ux-actions,.ux-grade-buttons,.ux-line,.ux-head{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+.ux-rail{margin:8px 0 15px}.ux-rail b{margin-inline-start:5px;font-variant-numeric:tabular-nums}
+.ux-actions{padding:6px 12px}.ux-actions:empty{display:none}.ux-actions .btn{min-height:36px}.ux-grade-buttons .btn{flex:1;min-width:36px}
+.ux-ticket{min-width:0;align-self:start}.ux-dense,.ux-expanded,.daily-card-item{grid-column:1/-1}
+.ux-dense .v23-task-trigger,.ux-dense .v23-task-bottom{padding-block:5px!important}.ux-dense .ux-actions{padding-block:2px}
+@media(min-width:860px){.ux-ticket.ux-dense{display:grid;grid-template-columns:1.6fr 1fr}.ux-dense>*{grid-column:1/-1}.ux-dense>.v23-task-trigger{grid-column:1}.ux-dense>.ux-actions{grid-column:2;grid-row:1;justify-content:end}}
+.checklist-panel>summary{cursor:pointer}.checklist-panel>summary:after{content:'＋'}.checklist-panel[open]>summary:after{content:'−'}
+.ux-week,.ux-metrics,.ux-pair,.ux-compare,.ux-duo,.ux-summary{display:grid;gap:10px;margin:12px 0;grid-template-columns:repeat(2,minmax(0,1fr))}
+.ux-week{grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}.ux-day,.ux-metrics button,.ux-ring,.ux-bars button,.ux-plot{background:var(--bg);color:var(--ink);border:0;cursor:pointer;font:inherit;min-width:0;border-radius:12px;padding:7px}
+.ux-day{font-size:11px;text-align:center;padding:5px 0;display:grid;gap:2px}.ux-day b{font-size:15px}.ux-day.plan{color:var(--blue);outline:1px dashed currentColor;outline-offset:-1px}.ux-day.bad{color:var(--red)}.ux-day.good{color:var(--green)}span.ux-day{cursor:default}
+.ux-head{padding:20px 24px;border-radius:20px;background:radial-gradient(circle at 5% 0,#255da2,transparent 58%),#102747;color:white;justify-content:space-between}
+.ux-head h2,.ux-head p{color:white;margin:4px 0}.ux-head strong{font-size:32px}.ux-head>div{flex:1;min-width:160px}.ux-head .ux-track{background:#ffffff33}.ux-head i{background:#6ce4ef}
+.ux-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}.ux-metrics button{background:var(--paper);box-shadow:0 3px 14px #153d7010;padding:14px 5px}.ux-metrics b{display:block;font-size:23px;color:var(--blue)}
+.ux-metrics [aria-pressed=true],.ux-plot:hover,.ux-bars button:hover,.ux-ring:hover{outline:2px solid var(--blue)}
+.ux-summary{grid-template-columns:auto 1fr;align-items:center}
+.pch-score-person .ux-summary{width:100%;min-width:0}
+@media(min-width:1200px){html[data-theme] .v25-people.pch-ranked-people{grid-template-columns:repeat(2,minmax(0,1fr))}}.ux-ring{width:78px;aspect-ratio:1;border-radius:50%;background:conic-gradient(var(--blue) var(--ux-score),var(--line) 0);padding:6px}.ux-ring b{border-radius:50%;display:grid;place-items:center;background:var(--paper);height:100%;font-size:22px}
+.ux-bars button,.ux-plot{width:100%;text-align:right;background:transparent;padding:4px 6px;font-size:12px}.ux-plot{margin-top:8px}.ux-line{justify-content:space-between;font-size:12px;line-height:2}.ux-track{display:block;overflow:hidden;height:6px;border-radius:9px;background:var(--line);margin:3px 0}.ux-track i{display:block;height:100%;border-radius:inherit}
+.ux-duo{align-items:center}.ux-duo svg{width:100%;fill:currentColor;font-size:12px}.ux-compare>*{min-width:0;margin:0}.ux-compare select{width:100%;min-width:0}.ux-time,.ux-detail{padding:12px;margin:8px 0;background:var(--bg);border-radius:12px;font-size:12px}.ux-detail{overflow-wrap:anywhere}
+#ux-preview{grid-column:1/-1}#ux-preview strong{margin-inline-start:10px}
+@media(max-width:1100px){.ux-compare{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:620px){.ux-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.ux-duo{grid-template-columns:minmax(0,1fr)}.ux-ring{width:62px}.ux-head{padding:14px}.ux-rail{gap:5px}.ux-rail .btn{padding-inline:9px}.ux-grade-buttons{grid-column:1/-1}.ux-day small{font-size:9px}.ux-pair{gap:4px}}
+.ux-work{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;padding:14px 18px;background:radial-gradient(ellipse at 10% 110%,#2960a8,transparent 58%),linear-gradient(110deg,#123765,#102342);color:#fff;border-radius:17px;font-size:13px;margin:10px 0}
+.ux-work strong{font-size:26px;margin-left:5px}.ux-work b{font-size:15px}.ux-work small{display:block;color:#c7e0ff}.ux-stack{display:grid;gap:3px;min-width:0}.ux-rail [data-id=late] b{color:var(--red)}.ux-rail [aria-pressed=true] b{color:inherit}
 </style></head><body><div id="app"><main class="auth-shell pch-boot-center" data-pch-boot-placeholder><section class="auth-card" style="text-align:center" dir="rtl"><h2>Project Controls Hub</h2><p>در حال راه‌اندازی برنامه…</p></section></main></div><div id="modals"></div><div id="toasts" class="toasts" role="status" aria-live="polite"></div><div id="date-popup" class="datecal-popup"></div><script>
 // Minimal recovery UI independent of Firebase imports and app.js parsing.
 setTimeout(function(){
@@ -1298,4 +1322,4 @@ setTimeout(function(){
   if(!root||!root.querySelector('[data-pch-boot-placeholder]'))return;
   root.innerHTML='<main class="auth-shell pch-boot-center" dir="rtl"><section class="auth-card" style="text-align:center"><h2>برنامه بارگذاری نشد</h2><p>اتصال اینترنت یا دریافت فایل‌های برنامه را بررسی کن. اطلاعات حساب و وظایف پاک نشده‌اند.</p><button class="btn primary" onclick="window.location.reload()">بارگذاری مجدد</button></section></main>';
 },15000);
-</script><script type="module" src="./app.js?v=pch-v26.8.1-calendar-rc1"></script></body></html>
+</script><script type="module" src="./app.js?v=pch-v26.9.0-tasks-eval-rc2"></script></body></html>
